@@ -1,23 +1,28 @@
 import type { LibraryItem } from '@webnovel-hub/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Trash2, TriangleAlert } from 'lucide-react';
+import { BookOpen, CircleCheckBig, Trash2, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, type RefObject, useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { novelsApi } from '../../api/catalog';
 import { queryKeys } from '../../app/queryClient';
 import { Cover } from '../../components/Cover';
-import { Badge, ButtonLink, IconButton, ProgressBar } from '../../components/ui';
+import { Badge, ButtonLink, IconButton, type MenuHandle, ProgressBar } from '../../components/ui';
 import { plural } from '../../lib/format';
-import { progress, readingTarget } from '../../lib/reading';
+import { useLongPress } from '../../lib/longPress';
+import { PUBLICATION_LABELS, progress, readingTarget } from '../../lib/reading';
 import { FavoriteButton, StatusSelect } from './LibraryControls';
 import styles from './NovelCard.module.css';
+import { NovelCardMenu } from './NovelCardMenu';
 
 interface NovelCardProps {
   item: LibraryItem;
   onRemove: (item: LibraryItem) => void;
 }
 
-/** A novel in the library. */
+/**
+ * A novel in the library. A long press (or a right click) opens its actions, as its "More
+ * actions" button does.
+ */
 export function NovelCard({ item, onRemove }: NovelCardProps) {
   const { novel, library } = item;
   const target = readingTarget(novel.id, library);
@@ -25,9 +30,12 @@ export function NovelCard({ item, onRemove }: NovelCardProps) {
   const novelPath = `/novels/${novel.id}`;
   const coverRef = useRef<HTMLAnchorElement>(null);
   const openNovel = useOpenNovel(novel.id, coverRef);
+  const menu = useRef<MenuHandle>(null);
+  const longPress = useLongPress(() => menu.current?.open());
+  const complete = novel.publication.status === 'complete';
 
   return (
-    <article className={styles.card} aria-labelledby={`card-${novel.id}`}>
+    <article className={styles.card} aria-labelledby={`card-${novel.id}`} {...longPress}>
       <div className={styles.coverWrap}>
         {/* The title below is the link for assistive technology; the cover is a mouse shortcut. */}
         <Link
@@ -64,10 +72,18 @@ export function NovelCard({ item, onRemove }: NovelCardProps) {
             isFavorite={library.isFavorite}
             compact
           />
+          <span className={styles.menu}>
+            <NovelCardMenu item={item} handle={menu} onRemove={onRemove} />
+          </span>
         </div>
         {novel.author && <p className={styles.author}>{novel.author}</p>}
         <p className={styles.badges}>
           <Badge>{novel.source.name}</Badge>
+          {complete && (
+            <Badge tone="ok" icon={<CircleCheckBig aria-hidden="true" />}>
+              {PUBLICATION_LABELS.complete}
+            </Badge>
+          )}
           {novel.updateFailure && (
             <Badge tone="warn" icon={<TriangleAlert aria-hidden="true" />}>
               Update failed
@@ -85,6 +101,10 @@ export function NovelCard({ item, onRemove }: NovelCardProps) {
           />
           <span className={styles.progressText}>
             Ch. {reached.toLocaleString()} / {total.toLocaleString()}
+            {/* Phones show no badges: the status goes after the progress. */}
+            {complete && (
+              <span className={styles.progressStatus}> · {PUBLICATION_LABELS.complete}</span>
+            )}
           </span>
         </div>
 

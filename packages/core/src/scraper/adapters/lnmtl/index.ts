@@ -27,6 +27,7 @@ export class LnmtlAdapter extends Adapter {
   readonly name = 'LNMTL';
   readonly homeUrl = sel.ORIGIN;
   readonly hosts = new Set(['lnmtl.com', 'www.lnmtl.com']);
+  override readonly machineTranslated = true;
 
   canonicalize(url: string): string {
     const parts = parseHttpUrl(url);
@@ -57,6 +58,7 @@ export class LnmtlAdapter extends Adapter {
       description: html.description(root.querySelector(sel.DESCRIPTION)),
       tags: [],
       coverUrl: html.imageUrl(root.querySelector(sel.COVER), page.url),
+      status: html.labelledStatus(root, sel.STATUS_LABEL),
     };
   }
 

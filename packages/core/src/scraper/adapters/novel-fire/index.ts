@@ -18,6 +18,10 @@ export class NovelFireAdapter extends Adapter {
   readonly homeUrl = sel.ORIGIN;
   readonly hosts = new Set(['novelfire.net', 'www.novelfire.net']);
 
+  protected override searchUrl(query: string): string {
+    return `${sel.ORIGIN}/search?keyword=${encodeURIComponent(query)}`;
+  }
+
   canonicalize(url: string): string {
     return `${sel.ORIGIN}/book/${this.slug(url)}`;
   }
@@ -37,6 +41,7 @@ export class NovelFireAdapter extends Adapter {
         html.clean(html.meta(root, 'description')),
       tags: html.texts(root.querySelectorAll(sel.GENRES)),
       coverUrl: cover ? resolveUrl(cover, page.url) : null,
+      status: html.labelledStatus(root),
     };
   }
 
@@ -59,6 +64,12 @@ export class NovelFireAdapter extends Adapter {
       throw new StructureChanged(`no chapters (${sel.CHAPTER_LINKS}) at ${index}`);
     // A chapter the site re-sorted between two pages appears twice: once is enough.
     return [...new Map(chapters.map((chapter) => [chapter.url, chapter])).values()];
+  }
+
+  /** The index is oldest first: its first page holds the first chapters. */
+  override async fetchFirstChapters(session: SourceSession, url: string): Promise<ChapterRef[]> {
+    const index = `${this.canonicalize(url)}/chapters`;
+    return indexEntries(html.parse((await session.get(index)).text), url);
   }
 
   async fetchChapter(session: SourceSession, ref: ChapterRef): Promise<ChapterHtml> {

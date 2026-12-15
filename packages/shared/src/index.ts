@@ -1,3 +1,4 @@
+export * from './discover.js';
 export * from './envelope.js';
 export * from './enums.js';
 export * from './exports.js';

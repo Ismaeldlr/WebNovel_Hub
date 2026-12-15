@@ -37,6 +37,28 @@ describe('Managing a novel', () => {
     expect(api.manageCalls).toEqual([`PATCH ${id}`]);
   });
 
+  it('says whether the novel is complete, and lets the reader say otherwise', async () => {
+    const api = signedIn();
+    const id = addNovel(api, { title: 'Finished Tale', library: {}, siteStatus: 'complete' });
+    const { user } = renderApp(`/novels/${id}`);
+
+    const status = await screen.findByText('Status');
+    expect(status.nextElementSibling).toHaveTextContent('Complete');
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'This novel is complete, so scheduled checks skip it.',
+    );
+
+    await chooseMore(user, 'Mark as ongoing');
+    await waitFor(() =>
+      expect(status.nextElementSibling).toHaveTextContent('Ongoing (set by you)'),
+    );
+    expect(screen.queryByText(/scheduled checks skip it/)).toBeNull();
+    expect(api.novels.get(id)?.novel.publication).toMatchObject({
+      site: 'complete',
+      reader: 'ongoing',
+    });
+  });
+
   it('changes the cover after checking the image', async () => {
     const api = signedIn();
     const id = addNovel(api, { library: {} });

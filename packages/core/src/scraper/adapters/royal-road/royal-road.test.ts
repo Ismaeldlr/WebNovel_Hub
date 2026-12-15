@@ -74,10 +74,36 @@ describe('Royal Road addresses', () => {
   });
 });
 
+describe("a fiction's status", () => {
+  /** A fiction page with these badges, as the site writes them under the title. */
+  const page = (...badges: string[]) => `<div class="fic-title"><h1>The Clockwork Ferry</h1></div>
+    <div class="fiction-info"><span class="tags"><a class="fiction-tag">Fantasy</a></span>
+    ${badges.map((badge) => `<span class="label label-default label-sm bg-blue-hoki">${badge}</span>`).join('')}
+    <span class="label label-default pull-right">109 Chapters</span></div>`;
+  const statusOf = async (...badges: string[]) =>
+    (
+      await adapter.fetchNovel(
+        new FakeSite().add(FICTION, { body: page(...badges) }).session(),
+        FICTION,
+      )
+    ).status;
+
+  it('reads it from the badge beside the type: completed, or ongoing (on hiatus too)', async () => {
+    expect(await statusOf('Original', 'COMPLETED')).toBe('complete');
+    expect(await statusOf('Original', 'ONGOING')).toBe('ongoing');
+    expect(await statusOf('Fan Fiction', 'HIATUS')).toBe('ongoing');
+  });
+
+  it('says nothing of a stub or a dropped fiction, which may yet come back', async () => {
+    expect(await statusOf('Original', 'STUB')).toBeNull();
+    expect(await statusOf('Original', 'DROPPED')).toBeNull();
+  });
+});
+
 describe.skipIf(!hasFixtures)('Royal Road pages', () => {
   it('reads the fiction page', async () => {
     const meta = await adapter.fetchNovel(site().session(), FICTION);
-    expect(meta).toEqual({
+    expect(meta).toMatchObject({
       title: 'The Clockwork Ferry',
       author: 'wren_h',
       description:

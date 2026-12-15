@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
@@ -32,11 +33,18 @@ const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
 
 const MenuContext = createContext<{ close: () => void } | null>(null);
 
+/** Opens a menu from elsewhere than its button. */
+export interface MenuHandle {
+  open: () => void;
+}
+
 interface MenuProps {
   /** Renders the button that opens the menu. */
   trigger: (props: TriggerProps) => ReactNode;
   children: ReactNode;
   align?: 'start' | 'end';
+  /** For opening it another way too, such as a long press on what it acts on. */
+  handle?: Ref<MenuHandle>;
 }
 
 /**
@@ -45,7 +53,7 @@ interface MenuProps {
  * focus to the button; Tab or a click outside closes it. On phones it rises from the
  * bottom as a sheet over a scrim, and a tap on the scrim closes it.
  */
-export function Menu({ trigger, children, align = 'end' }: MenuProps) {
+export function Menu({ trigger, children, align = 'end', handle }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState<'first' | 'last' | 'checked'>('checked');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -78,6 +86,8 @@ export function Menu({ trigger, children, align = 'end' }: MenuProps) {
     setStart(position);
     setOpen(true);
   };
+
+  useImperativeHandle(handle, () => ({ open: () => openAt('first') }), []);
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

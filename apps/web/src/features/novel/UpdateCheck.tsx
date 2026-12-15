@@ -1,5 +1,5 @@
 import type { NovelDetail } from '@webnovel-hub/shared';
-import { CircleAlert, CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button, Notice, Spinner } from '../../components/ui';
 import { plural } from '../../lib/format';
@@ -37,7 +37,8 @@ export function UpdateCheckButton({
 
 /**
  * What the novel's update check says: its progress while it runs, then what it found, or
- * why the novel's last check failed.
+ * why the novel's last check failed; otherwise, for a complete novel, that only a check by
+ * hand looks for more.
  */
 export function UpdateCheckStatus({
   novel,
@@ -87,6 +88,14 @@ export function UpdateCheckStatus({
       <Notice tone="warn" role="alert" icon={<CircleAlert aria-hidden="true" />}>
         <strong>The check for new chapters failed.</strong>{' '}
         {finished.error?.message ?? 'Something went wrong. Please try again.'}
+      </Notice>
+    );
+  }
+  if (state.available && novel.publication.status === 'complete') {
+    return (
+      <Notice variant="inline" role="note" icon={<CircleCheckBig aria-hidden="true" />}>
+        This novel is complete, so scheduled checks skip it. “Check for updates” still looks for new
+        chapters.
       </Notice>
     );
   }

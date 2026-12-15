@@ -13,7 +13,14 @@
 import { StructureChanged, UnsupportedUrl } from '../../errors.js';
 import type { SourceSession } from '../../session.js';
 import { parseHttpUrl, resolveUrl } from '../../urls.js';
-import { Adapter, type ChapterHtml, type ChapterRef, type NovelMeta } from '../base.js';
+import { searchHits } from '../../search.js';
+import {
+  Adapter,
+  type ChapterHtml,
+  type ChapterRef,
+  type NovelMeta,
+  type SearchHit,
+} from '../base.js';
 import * as html from '../html.js';
 import * as sel from './selectors.js';
 
@@ -36,6 +43,31 @@ export class RanobesAdapter extends Adapter {
   readonly homeUrl = ORIGIN;
   readonly hosts = new Set(['ranobes.net', 'www.ranobes.net', 'ranobes.top', 'www.ranobes.top']);
   override readonly requestDelay = 8_000;
+  override readonly searchNeedsWebView = true;
+
+  protected override searchUrl(query: string): string {
+    return `${ORIGIN}/index.php?do=search&subaction=search&story=${encodeURIComponent(query)}`;
+  }
+
+  /** The search page is behind the same browser check as every other page. */
+  override async search(session: SourceSession, query: string): Promise<SearchHit[]> {
+    const page = await load(session, this.searchUrl(query));
+    return searchHits(this, page.text, page.url);
+  }
+
+  /** The index is newest first: the first chapters are on its last page, reversed. */
+  override async fetchFirstChapters(session: SourceSession, url: string): Promise<ChapterRef[]> {
+    const first = await this.indexPage(session, this.canonicalize(url));
+    const pages =
+      typeof first.pages_count === 'number' && first.pages_count > 1
+        ? Math.min(first.pages_count, MAX_INDEX_PAGES)
+        : 1;
+    const last =
+      pages > 1
+        ? await this.indexPage(session, `${ORIGIN}/chapters/${this.novelId(url)}/page/${pages}/`)
+        : first;
+    return indexEntries(last, url).reverse();
+  }
 
   canonicalize(url: string): string {
     return `${ORIGIN}/chapters/${this.novelId(url)}/`;
@@ -74,6 +106,10 @@ export class RanobesAdapter extends Adapter {
       description,
       tags: html.texts(root.querySelectorAll(sel.GENRES)),
       coverUrl: cover ? resolveUrl(cover, page.url) : null,
+      // What Ranobes will publish follows the translation, when there is one.
+      status:
+        html.publicationStatus(html.text(root.querySelector(sel.TRANSLATION_STATUS))) ??
+        html.publicationStatus(html.text(root.querySelector(sel.ORIGINAL_STATUS))),
     };
   }
 
@@ -129,13 +165,9 @@ export class RanobesAdapter extends Adapter {
   /** An index page's data. Page 1 serves both the metadata step and the chapter list. */
   private async indexPage(session: SourceSession, url: string): Promise<IndexData> {
     const page = await load(session, url, true);
-    if (!sel.INDEX_DATA_MARKER.test(page.text)) {
-      throw new StructureChanged(`no chapter index data (window.__DATA__) at ${url}`);
-    }
-    const data = html.embeddedJson(page.text, sel.INDEX_DATA_MARKER) as
-      Record<string, unknown> | undefined;
+    const data = indexData(page.text);
     if (typeof data !== 'object' || data === null || !Array.isArray(data.chapters)) {
-      throw new StructureChanged(`window.__DATA__ has no chapter list at ${url}`);
+      throw new StructureChanged(`the chapter index data has no chapter list at ${url}`);
     }
     return data as IndexData;
   }
@@ -194,4 +226,18 @@ function ownText(node: html.HTMLElement | null): string {
       .map((child) => child.text)
       .join(''),
   );
+}
+
+/** The chapter index's JSON: in its script element, or (as before) inline after a marker. */
+function indexData(page: string): Record<string, unknown> | undefined {
+  const script = html.parse(page).querySelector(sel.INDEX_DATA);
+  if (script) {
+    try {
+      return JSON.parse(script.textContent) as Record<string, unknown>;
+    } catch {
+      return undefined;
+    }
+  }
+  if (!sel.INDEX_DATA_MARKER.test(page)) return undefined;
+  return html.embeddedJson(page, sel.INDEX_DATA_MARKER) as Record<string, unknown> | undefined;
 }

@@ -25,6 +25,7 @@ const novel = {
   genres: [{ name: 'Fantasy' }, { name: 'Drama' }],
   tags: [{ name: 'Weak to Strong' }],
   coverKey: 'covers/v1/abc123',
+  status: 'COMPLETED',
   coverOriginal: 'original/The-Bronze-Garden.png',
 };
 
@@ -94,6 +95,7 @@ describe('ReadNovel.eu', () => {
       description: 'A gardener grows bronze roses.\n\nThey never wilt.',
       tags: ['Fantasy', 'Drama'],
       coverUrl: 'https://cdn.wuxiaworld.eu/covers/v1/abc123-480.webp',
+      status: 'complete',
     });
   });
 

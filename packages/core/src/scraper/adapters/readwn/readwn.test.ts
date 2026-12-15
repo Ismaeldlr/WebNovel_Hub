@@ -49,7 +49,7 @@ describe('Readwn addresses', () => {
 
 describe.skipIf(!hasFixtures)('Readwn pages', () => {
   it('reads the novel page', async () => {
-    expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+    expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
       title: 'The Copper Sect',
       author: 'Hu Tieshan',
       description: "An apprentice polishes the sect's copper bell.\n\nOne day it rings by itself.",

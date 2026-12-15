@@ -19,7 +19,7 @@ import {
 } from '../../components/ui';
 import { formatDate, formatRelativeTime, plural } from '../../lib/format';
 import { usePageBar, usePageTitle, useUnderTopBar } from '../../lib/hooks';
-import { progress, readingTarget } from '../../lib/reading';
+import { PUBLICATION_LABELS, progress, readingTarget } from '../../lib/reading';
 import { FavoriteButton, NotifyButton, StatusSelect } from '../library/LibraryControls';
 import { useSetHidden } from '../library/libraryActions';
 import { useShelves } from '../library/shelfActions';
@@ -157,6 +157,17 @@ function NovelView({
                 >
                   {library.newChapterCount.toLocaleString()}
                 </Link>
+              </dd>
+            </div>
+          )}
+          {novel.publication.status && (
+            <div>
+              <dt>Status</dt>
+              <dd>
+                {PUBLICATION_LABELS[novel.publication.status]}
+                {novel.publication.reader !== null && (
+                  <span className={styles.factNote}> (set by you)</span>
+                )}
               </dd>
             </div>
           )}

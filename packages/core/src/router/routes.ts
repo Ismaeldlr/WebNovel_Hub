@@ -3,6 +3,7 @@ import {
   CHAPTER_PAGE_LIMITS,
   CONTENT_WIDTHS,
   COVER_UPLOAD,
+  DISCOVER_QUERY_LIMITS,
   DEFAULT_LIBRARY_SORT,
   EPUB_MAX_BYTES,
   HISTORY_BY_NOVEL_LIMITS,
@@ -14,6 +15,7 @@ import {
   LIBRARY_STATUSES,
   NOTIFY_NOVELS,
   NOVEL_DETAIL_LIMITS,
+  PUBLICATION_STATUSES,
   READER_FONT_FAMILIES,
   READER_PREFERENCE_LIMITS,
   RECENT_IMPORTS_LIMITS,
@@ -31,6 +33,7 @@ import { findCover } from '../repositories/covers.js';
 import { parseCursor } from '../repositories/history.js';
 import { listSources } from '../repositories/sources.js';
 import type { AccountService } from '../services/accounts.js';
+import type { DiscoverService } from '../services/discover.js';
 import { CATALOG_MESSAGES, type CatalogService } from '../services/catalog.js';
 import type { EpubExportService } from '../services/epub-export.js';
 import type { EpubImportService } from '../services/epub-import.js';
@@ -70,6 +73,7 @@ export interface Services {
   updates: UpdateService;
   management: NovelManagementService;
   accounts: AccountService;
+  discover: DiscoverService;
   terms: TermService;
   shelves: ShelfService;
 }
@@ -212,16 +216,21 @@ export const detailsBody = z
               tags.findIndex((other) => other.toLowerCase() === tag.toLowerCase()) === index,
           ),
         ),
+      // The reader's word on whether the novel is complete; null follows its site again.
+      publication: z
+        .enum(PUBLICATION_STATUSES, { error: 'publication must be "ongoing" or "complete".' })
+        .nullable()
+        .optional(),
     },
     {
       error: (issue) =>
         issue.code === 'unrecognized_keys'
-          ? `Only the title, author, description and tags can be changed (not: ${issue.keys.join(', ')}).`
+          ? `Only the title, author, description, tags and publication status can be changed (not: ${issue.keys.join(', ')}).`
           : 'Send the details to change as a JSON object.',
     },
   )
   .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
-    error: 'Change at least one of the title, author, description or tags.',
+    error: 'Change at least one of the title, author, description, tags or publication status.',
   });
 
 // --- Terms ---------------------------------------------------------------------------------
@@ -462,6 +471,25 @@ const searchQuery = z.object({
 });
 
 const recentImportsQuery = z.object({ limit: limit(RECENT_IMPORTS_LIMITS.max) });
+
+const TYPE_A_NAME = `Type at least ${DISCOVER_QUERY_LIMITS.minLength} characters of the novel's name.`;
+const discoverSearchQuery = z.object({
+  site: z
+    .string({ error: 'site must be a source key, such as royal_road.' })
+    .regex(SOURCE_KEY_PATTERN, 'site must be a source key, such as royal_road.'),
+  q: z
+    .string({ error: TYPE_A_NAME })
+    .trim()
+    .min(DISCOVER_QUERY_LIMITS.minLength, TYPE_A_NAME)
+    .max(DISCOVER_QUERY_LIMITS.maxLength, 'That name is too long.'),
+});
+const alternativesQuery = z.object({
+  url: z
+    .string({ error: "Send the novel's address as url." })
+    .trim()
+    .min(1, "Send the novel's address as url.")
+    .max(2_048, 'That address is too long.'),
+});
 const updateRunsQuery = z.object({ page, limit: limit(UPDATE_RUN_PAGE_LIMITS.max) });
 
 /** Collects a file produced in pieces. */
@@ -897,6 +925,29 @@ export function createRoutes(s: Services): Route[] {
       method: 'GET',
       path: '/sources',
       handle: async () => ok({ sources: await listSources(s.db) }),
+    },
+
+    // Finding novels on the sites
+    {
+      method: 'GET',
+      path: '/discover/sites',
+      handle: () => Promise.resolve(ok(s.discover.sites())),
+    },
+    {
+      method: 'GET',
+      path: '/discover/search',
+      async handle({ query }) {
+        const { site, q } = parseQuery(discoverSearchQuery, query);
+        return ok(await s.discover.search(site, q));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/discover/alternatives',
+      async handle({ query }) {
+        const { url } = parseQuery(alternativesQuery, query);
+        return ok(await s.discover.alternatives(url));
+      },
     },
     {
       method: 'GET',

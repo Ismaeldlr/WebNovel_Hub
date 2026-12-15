@@ -115,6 +115,23 @@ describe('routing', () => {
     );
   });
 
+  it("lets the reader say a novel is complete or ongoing, over its site's word", async () => {
+    const { id } = await insertNovel(core.db);
+    await core.db.query(`UPDATE novels SET site_status = 'ongoing' WHERE id = $1`, [id]);
+    const patch = (changes: unknown) =>
+      call({ method: 'PATCH', path: `/novels/${id}`, body: changes });
+
+    expect(body(await patch({ publication: 'complete' })).data).toMatchObject({
+      novel: { publication: { status: 'complete', site: 'ongoing', reader: 'complete' } },
+    });
+    expect(body(await patch({ publication: 'done' })).error).toBe(
+      'publication must be "ongoing" or "complete".',
+    );
+    expect(body(await patch({ publication: null })).data).toMatchObject({
+      novel: { publication: { status: 'ongoing', site: 'ongoing', reader: null } },
+    });
+  });
+
   it('makes shelves, puts novels on them, and hides novels', async () => {
     const { id } = await insertNovel(core.db, { title: 'Alpha' });
     const created = await call({ method: 'POST', path: '/shelves', body: { name: ' ✨ Comfy ' } });

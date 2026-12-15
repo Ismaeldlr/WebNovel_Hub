@@ -39,6 +39,9 @@ export const queryKeys = {
   readerNovel: (novelId: string) => ['reader', novelId] as const,
   job: (jobId: string) => ['job', jobId] as const,
   recentImports: ['imports', 'recent'] as const,
+  discoverSites: ['discover', 'sites'] as const,
+  discoverSearch: (site: string, q: string) => ['discover', 'search', site, q] as const,
+  alternatives: (url: string) => ['discover', 'alternatives', url] as const,
   /** Reading History: its chapter pages, summary, novel view and filter lists. */
   history: ['history'] as const,
   historyChapters: (params: object) => ['history', 'chapters', params] as const,

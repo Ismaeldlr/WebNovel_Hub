@@ -7,8 +7,7 @@ import { queryKeys } from '../../app/queryClient';
 import { Badge } from '../../components/ui';
 import { formatRelativeTime } from '../../lib/format';
 import styles from './AddNovelsPage.module.css';
-
-const LIMIT = 10;
+import { RECENT_IMPORTS_LIMIT } from './useDownloads';
 
 function describe(job: IngestionJob) {
   if (job.status === 'completed') {
@@ -32,12 +31,14 @@ function describe(job: IngestionJob) {
 export function RecentImports() {
   const recent = useQuery({
     queryKey: queryKeys.recentImports,
-    queryFn: ({ signal }) => importsApi.recent(LIMIT, signal),
+    queryFn: ({ signal }) => importsApi.recent(RECENT_IMPORTS_LIMIT, signal),
     // Keep unfinished imports current.
     refetchInterval: (query) =>
       query.state.data?.some((job) => !isJobFinished(job.status)) ? 3_000 : false,
   });
-  if (!recent.data || recent.data.length === 0) return null;
+  // Imports still running are under Downloads, with their progress.
+  const finished = (recent.data ?? []).filter((job) => isJobFinished(job.status));
+  if (finished.length === 0) return null;
 
   return (
     <section className={styles.recent} aria-labelledby="recent-imports">
@@ -45,7 +46,7 @@ export function RecentImports() {
         Recent imports
       </h2>
       <ul className={styles.recentList}>
-        {recent.data.map((job) => {
+        {finished.map((job) => {
           const { icon, state, tone } = describe(job);
           const title = job.result?.title ?? job.url ?? 'Unknown address';
           return (

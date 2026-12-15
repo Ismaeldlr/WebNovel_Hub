@@ -45,6 +45,7 @@ export class WuxiaworldAdapter extends Adapter {
         html.htmlDescription(unwrap(item.description)),
       tags: [...new Set(genres.filter((genre): genre is string => typeof genre === 'string'))],
       coverUrl: html.clean(unwrap(item.coverUrl)),
+      status: sel.NOVEL_STATUS[String(item.status)] ?? null,
     };
   }
 

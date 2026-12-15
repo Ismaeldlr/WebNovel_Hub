@@ -16,6 +16,7 @@ import {
   embeddedJson,
   parse,
   parseIsoDate,
+  publicationStatus,
   text,
   texts,
 } from '../html.js';
@@ -34,6 +35,10 @@ export class RoyalRoadAdapter extends Adapter {
   readonly name = 'Royal Road';
   readonly homeUrl = ORIGIN;
   readonly hosts = new Set(['royalroad.com', 'www.royalroad.com']);
+
+  protected override searchUrl(query: string): string {
+    return `${ORIGIN}/fictions/search?title=${encodeURIComponent(query)}`;
+  }
 
   canonicalize(url: string): string {
     const parts = parseHttpUrl(url);
@@ -74,6 +79,11 @@ export class RoyalRoadAdapter extends Adapter {
       ),
       tags: texts(root.querySelectorAll(sel.TAGS)),
       coverUrl: cover ? resolveUrl(cover, page.url) : null,
+      // A stub or a dropped fiction isn't complete, and may yet come back: no status.
+      status:
+        texts(root.querySelectorAll(sel.BADGES))
+          .map(publicationStatus)
+          .find((status) => status !== null) ?? null,
     };
   }
 

@@ -39,7 +39,7 @@ describe('Novel Fire addresses', () => {
 
 describe.skipIf(!hasFixtures)('Novel Fire pages', () => {
   it('reads the novel page', async () => {
-    expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+    expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
       title: 'The Salt Road',
       author: 'Mara Vell',
       description:

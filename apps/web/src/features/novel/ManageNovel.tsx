@@ -26,7 +26,14 @@ import { plural } from '../../lib/format';
 import { useExportEpub } from '../exports/useExportEpub';
 import { useSetHidden } from '../library/libraryActions';
 import { NovelShelvesDialog } from '../library/Shelves';
-import { checkCoverFile, useDeleteNovel, useUpdateDetails, useUploadCover } from './manageActions';
+import {
+  checkCoverFile,
+  useDeleteNovel,
+  useSetPublication,
+  useUpdateDetails,
+  useUploadCover,
+} from './manageActions';
+import { PublicationItem } from './Publication';
 import styles from './NovelPage.module.css';
 import type { FullFetchState } from './useFullFetch';
 
@@ -39,7 +46,8 @@ const parseTags = (text: string) =>
 
 /**
  * "More": the novel's less frequent actions in one menu (a sheet on phones): its shelves,
- * hiding it, fetch all chapters, export, edit details, change cover and delete. Only the
+ * hiding it, fetch all chapters, export, whether it is complete, edit details, change
+ * cover and delete. Only the
  * novel's own details can be edited, never chapter text.
  */
 export function MoreActions({
@@ -60,6 +68,7 @@ export function MoreActions({
   const cover = useUploadCover(novel.id);
   const exportEpub = useExportEpub({ novel, storedChapters, totalChapters });
   const destroy = useDeleteNovel(novel.id, novel.title);
+  const setPublication = useSetPublication();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   // Hidden for EPUB imports, while a fetch waits or runs, and once every chapter is stored.
@@ -107,6 +116,12 @@ export function MoreActions({
             Export EPUB
           </MenuItem>
         )}
+        <PublicationItem
+          publication={novel.publication}
+          onChange={(publication) =>
+            setPublication.mutate({ novelId: novel.id, title: novel.title, publication })
+          }
+        />
         <MenuItem icon={<PencilLine aria-hidden="true" />} onSelect={() => setEditing(true)}>
           Edit details
         </MenuItem>
@@ -168,7 +183,7 @@ export function MoreActions({
   );
 }
 
-function EditDetailsDialog({
+export function EditDetailsDialog({
   novel,
   open,
   onClose,

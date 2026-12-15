@@ -6,6 +6,7 @@ import {
   type LibraryStatus,
   type NovelDetail,
   type NovelSummary,
+  type PublicationStatus,
   type ScrapeErrorType,
   type ScrapeFailure,
 } from '@webnovel-hub/shared';
@@ -25,6 +26,8 @@ export interface NovelSummaryRow {
   update_error_message: string | null;
   last_checked_at: string | null;
   latest_chapter_at: string | null;
+  site_status: PublicationStatus | null;
+  reader_status: PublicationStatus | null;
 }
 
 /** The columns LIBRARY_STATE_COLUMNS selects (library_entries `e`, all null without one). */
@@ -45,7 +48,13 @@ export interface LibraryStateRow {
 export const NOVEL_SUMMARY_COLUMNS = `
   n.id, n.source, s.name AS source_name, n.title, n.author, n.cover_updated_at,
   n.total_chapters, n.update_error_type, n.update_error_message, n.last_checked_at,
-  n.latest_chapter_at`;
+  n.latest_chapter_at, n.site_status, n.reader_status`;
+
+/**
+ * Whether novel `n` counts as complete: the reader's word, else its site's. Complete
+ * novels are left out of the scheduled update checks.
+ */
+export const NOVEL_IS_COMPLETE = `coalesce(n.reader_status, n.site_status, '') = 'complete'`;
 
 export const LIBRARY_STATE_COLUMNS = `
   e.status, e.is_favorite, e.notify, e.hidden, e.last_read_chapter_number,
@@ -84,6 +93,11 @@ export function toNovelSummary(row: NovelSummaryRow): NovelSummary {
     coverUrl: coverUrl(row.id, row.cover_updated_at),
     totalChapters: row.total_chapters,
     updateFailure: failure(row.update_error_type, row.update_error_message),
+    publication: {
+      status: row.reader_status ?? row.site_status,
+      site: row.site_status,
+      reader: row.reader_status,
+    },
     lastCheckedAt: row.last_checked_at,
     latestChapterAt: row.latest_chapter_at,
   };

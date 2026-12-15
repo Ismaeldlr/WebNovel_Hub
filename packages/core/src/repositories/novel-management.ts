@@ -1,3 +1,4 @@
+import type { PublicationStatus } from '@webnovel-hub/shared';
 import type { Queryable } from '../db/database.js';
 import { queryValues } from '../db/query-values.js';
 import { searchKey } from '../db/values.js';
@@ -7,6 +8,8 @@ export interface DetailsChanges {
   author?: string | null;
   description?: string | null;
   tags?: string[];
+  /** The reader's publication status; null follows the site's again. */
+  publication?: PublicationStatus | null;
 }
 
 // Column names come only from this allowlist; chapter text is not among them.
@@ -15,6 +18,7 @@ const DETAIL_COLUMNS: Record<keyof DetailsChanges, string> = {
   author: 'author',
   description: 'description',
   tags: 'tags',
+  publication: 'reader_status',
 };
 
 /** Changes the novel's own details; chapters and their text are never touched. */

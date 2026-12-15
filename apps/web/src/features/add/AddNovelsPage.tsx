@@ -1,33 +1,49 @@
-import type { ImportConflict } from '@webnovel-hub/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { BookOpen, BookPlus, CircleCheck, Info, Link2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { BookPlus, CircleCheck, Info, Link2 } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { getSources, importsApi } from '../../api/catalog';
-import { ApiError } from '../../api/client';
+import { getSources } from '../../api/catalog';
 import { queryKeys } from '../../app/queryClient';
-import { Badge, Button, ButtonLink, Tabs, tabPanelProps } from '../../components/ui';
+import { Badge, Button, Tabs, tabPanelProps } from '../../components/ui';
 import { PageHeader } from '../pages/PageHeader';
 import styles from './AddNovelsPage.module.css';
+import { AlternativesCheck } from './AlternativesCheck';
+import { ConflictNotice } from './ConflictNotice';
+import { DownloadsTracker } from './DownloadsTracker';
 import { EpubImport } from './EpubImport';
 import { ImportJob } from './ImportJob';
+import { type ImportFlow, importError, useImportFlow } from './importFlow';
 import { RecentImports } from './RecentImports';
+import { SearchImport } from './SearchImport';
 import { SupportedSites } from './SupportedSites';
 import { checkUrl } from './urlCheck';
 import { useWtrLabNotice } from './wtrLabNotice';
 
-type Method = 'url' | 'epub';
+/** The host of an address, without `www.`, or null. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
 
-/** Add Novels: import by URL or from an EPUB file. */
+type Method = 'url' | 'search' | 'epub';
+
+const METHODS: readonly Method[] = ['url', 'search', 'epub'];
+
+/** Add Novels: import by URL, by searching the sites, or from an EPUB file. */
 export function AddNovelsPage() {
   const [params, setParams] = useSearchParams();
-  const method: Method = params.get('from') === 'epub' ? 'epub' : 'url';
+  const from = params.get('from');
+  const method: Method = METHODS.find((option) => option === from) ?? 'url';
+  const flow = useImportFlow();
 
   return (
     <>
       <PageHeader
         title="Add Novels"
-        lead="Paste the address of a novel from a supported site, or upload an EPUB, and it joins your library."
+        lead="Paste the address of a novel, search the supported sites by name, or upload an EPUB, and it joins your library."
       />
       <div className={styles.layout}>
         <Tabs
@@ -35,71 +51,64 @@ export function AddNovelsPage() {
           idPrefix="add"
           tabs={[
             { id: 'url', label: 'From a link' },
+            { id: 'search', label: 'Search by name' },
             { id: 'epub', label: 'From an EPUB file' },
           ]}
           selected={method}
-          onSelect={(next) => setParams(next === 'epub' ? { from: 'epub' } : {}, { replace: true })}
+          onSelect={(next) => setParams(next === 'url' ? {} : { from: next }, { replace: true })}
         />
         <div {...tabPanelProps('add', method)} className={styles.panel}>
-          {method === 'url' ? <UrlImport /> : <EpubImport />}
+          {method === 'url' ? (
+            <UrlImport flow={flow} />
+          ) : method === 'search' ? (
+            <SearchImport flow={flow} />
+          ) : (
+            <EpubImport />
+          )}
         </div>
+        <DownloadsTracker />
         <RecentImports />
       </div>
     </>
   );
 }
 
-function UrlImport() {
-  const [params, setParams] = useSearchParams();
-  const jobId = params.get('job');
+function UrlImport({ flow }: { flow: ImportFlow }) {
   const sources = useQuery({
     queryKey: queryKeys.sources,
     queryFn: ({ signal }) => getSources(signal),
   });
   const [value, setValue] = useState('');
   const [touched, setTouched] = useState(false);
-  const [conflict, setConflict] = useState<ImportConflict | null>(null);
   const inputId = useId();
-
-  const submit = useMutation({
-    mutationFn: importsApi.importUrl,
-    // The job id goes in the address, so a reload keeps following it.
-    onSuccess: (id) => setParams({ job: id }, { replace: true }),
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 409)
-        setConflict(error.data as ImportConflict);
-    },
-  });
+  const { submit, conflict } = flow;
 
   const check = checkUrl(value, sources.data);
   useWtrLabNotice(check.kind === 'ready' ? check.source?.key : undefined);
   const showProblem = touched && (check.kind === 'invalid' || check.kind === 'unsupported');
-  const serverError =
-    submit.error && !(submit.error instanceof ApiError && submit.error.status === 409)
-      ? submit.error.message
-      : null;
-
-  const start = (url: string) => {
-    setConflict(null);
-    submit.reset();
-    submit.mutate(url);
-  };
+  const serverError = importError(flow);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (check.kind === 'ready') start(check.url);
+    if (check.kind === 'ready') flow.start(check.url, check.source?.key);
   };
 
   const reset = () => {
-    setParams({}, { replace: true });
+    flow.reset();
     setValue('');
     setTouched(false);
-    setConflict(null);
-    submit.reset();
   };
 
-  if (jobId) return <ImportJob jobId={jobId} onRetry={start} onDone={reset} />;
+  if (flow.jobId) return <ImportJob jobId={flow.jobId} onRetry={flow.importNow} onDone={reset} />;
+  if (flow.checking) {
+    const site = sources.data?.find((source) =>
+      source.hosts.some((host) => hostOf(flow.checking ?? '') === host),
+    );
+    return (
+      <AlternativesCheck url={flow.checking} siteName={site?.name ?? 'This site'} flow={flow} />
+    );
+  }
 
   const describedBy = [`${inputId}-help`, showProblem || serverError ? `${inputId}-problem` : null]
     .filter(Boolean)
@@ -127,7 +136,7 @@ function UrlImport() {
               aria-describedby={describedBy}
               onChange={(event) => {
                 setValue(event.target.value);
-                setConflict(null);
+                flow.clearConflict();
                 if (submit.isError) submit.reset();
               }}
               onBlur={() => setTouched(value.trim() !== '')}
@@ -173,21 +182,5 @@ function UrlImport() {
       </form>
       {sources.data && <SupportedSites sources={sources.data} />}
     </>
-  );
-}
-
-/** This exact address is already in the library. */
-function ConflictNotice({ conflict }: { conflict: ImportConflict }) {
-  return (
-    <div className={styles.conflict} role="status">
-      <p>
-        <strong>“{conflict.title}” is already in your library.</strong>
-      </p>
-      <div className={styles.jobActions}>
-        <ButtonLink to={`/novels/${conflict.novelId}`} icon={<BookOpen aria-hidden="true" />}>
-          Open
-        </ButtonLink>
-      </div>
-    </div>
   );
 }

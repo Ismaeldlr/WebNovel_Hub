@@ -8,6 +8,8 @@ export const AUTHOR_META = 'meta[property="books:author"]';
 export const DESCRIPTION = '.fiction-info .description .hidden-content';
 export const DESCRIPTION_FALLBACK = '.fiction-info .description';
 export const TAGS = '.fiction-info span.tags a.fiction-tag';
+/** The fiction's badges: its type ("Original"), its status ("ONGOING", "COMPLETED", "HIATUS", "STUB"…) and its chapter count. */
+export const BADGES = '.fiction-info span.label';
 export const COVER = 'img.thumbnail[data-type="cover"]';
 export const COVER_META = 'meta[property="og:image"]';
 /** Royal Road's placeholder image for fictions without a cover. */

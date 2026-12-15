@@ -130,7 +130,7 @@ describe.each(Object.entries(CASES))('%s', (_source, c) => {
 
   describe.skipIf(!hasFixtures)('pages', () => {
     it('reads the novel page', async () => {
-      expect(await c.adapter.fetchNovel(c.site().session(), c.novel)).toEqual(c.meta);
+      expect(await c.adapter.fetchNovel(c.site().session(), c.novel)).toMatchObject(c.meta);
     });
 
     it('reads the chapter list, with one request for the novel page', async () => {

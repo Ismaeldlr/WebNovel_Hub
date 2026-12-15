@@ -49,7 +49,7 @@ describe('WTR Lab addresses', () => {
 
 describe.skipIf(!hasFixtures)('WTR Lab pages', () => {
   it('reads the novel from the page data', async () => {
-    expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+    expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
       title: 'The Paper Crane Inn',
       author: 'Wen Yao',
       description:

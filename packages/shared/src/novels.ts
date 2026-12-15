@@ -26,6 +26,23 @@ export interface LibraryState {
   lastReadAt: string | null;
 }
 
+/**
+ * Whether the author is still adding chapters: `complete` novels expect no more, so the
+ * scheduled update checks leave them out.
+ */
+export const PUBLICATION_STATUSES = ['ongoing', 'complete'] as const;
+export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
+
+/** A novel's publication status: what its site says, and what the reader says over it. */
+export interface Publication {
+  /** What counts: the reader's choice if they made one, else the site's; null when neither says. */
+  status: PublicationStatus | null;
+  /** What the site said at the last import or update check; null when it doesn't say. */
+  site: PublicationStatus | null;
+  /** The reader's own choice, which wins over the site's; null to follow the site. */
+  reader: PublicationStatus | null;
+}
+
 /** A catalog novel with the signed-in user's library state. */
 /** What a card or list row shows about a catalog novel. */
 export interface NovelSummary {
@@ -42,6 +59,7 @@ export interface NovelSummary {
   totalChapters: number;
   /** Set when the latest update check failed. */
   updateFailure: ScrapeFailure | null;
+  publication: Publication;
   /** Latest update-check attempt. */
   lastCheckedAt: string | null;
   latestChapterAt: string | null;
@@ -77,6 +95,8 @@ export interface NovelDetailsUpdate {
   author?: string | null;
   description?: string | null;
   tags?: string[];
+  /** The reader's publication status, over the site's; null follows the site again. */
+  publication?: PublicationStatus | null;
 }
 
 /** Uploaded covers (POST /novels/:id/cover, field `cover`): JPEG, PNG or WebP. */
