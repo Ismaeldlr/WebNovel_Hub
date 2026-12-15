@@ -21,6 +21,7 @@ import {
   type ChapterHtml,
   type ChapterRef,
   type NovelMeta,
+  type SearchHit,
   type SiteAccount,
 } from '../base.js';
 import * as html from '../html.js';
@@ -52,13 +53,46 @@ export class WtrLabAdapter extends Adapter {
       page.includes('"Unauthorized"') ? false : page.includes('"config"') ? true : null,
   };
 
+  override readonly machineTranslated = true;
+  override readonly searchMatchesOnly = true;
+
+  override get searchable(): boolean {
+    return true;
+  }
+
+  /** The site's own search endpoint, which the novel finder page calls. */
+  override async search(session: SourceSession, query: string): Promise<SearchHit[]> {
+    const answer = await session.postJson(sel.SEARCH_URL, { text: query });
+    const list = isEntry(answer) && Array.isArray(answer.data) ? answer.data : null;
+    if (!list)
+      throw new StructureChanged(`no data list in the search answer from ${sel.SEARCH_URL}`);
+    const hits: SearchHit[] = [];
+    for (const entry of list) {
+      if (!isEntry(entry)) continue;
+      const id = toInt(entry.raw_id);
+      const slug = typeof entry.slug === 'string' ? entry.slug : '';
+      const data = isEntry(entry.data) ? entry.data : {};
+      const title = html.clean(data.title);
+      if (id === null || !slug || !title) continue;
+      hits.push({
+        url: `${sel.ORIGIN}/en/novel/${id}/${slug}`,
+        title,
+        author: html.clean(data.author),
+        coverUrl: html.clean(data.image),
+        chapters: toInt(entry.chapter_count),
+      });
+    }
+    return hits;
+  }
+
   canonicalize(url: string): string {
     const { id, slug } = this.parse(url);
     return `${sel.ORIGIN}/en/novel/${id}/${slug}`;
   }
 
   async fetchNovel(session: SourceSession, url: string): Promise<NovelMeta> {
-    const data = (await this.serie(session, url)).data;
+    const serie = await this.serie(session, url);
+    const data = serie.data;
     if (!isEntry(data)) throw new StructureChanged(`no serie_data.data in the page data at ${url}`);
     const title = html.clean(data.title);
     if (!title) throw new StructureChanged(`no novel title in the page data at ${url}`);
@@ -69,6 +103,7 @@ export class WtrLabAdapter extends Adapter {
       // Genres and tags are numeric ids in the page data, without their names.
       tags: [],
       coverUrl: html.clean(data.image),
+      status: sel.SERIE_STATUS[String(serie.status)] ?? null,
     };
   }
 

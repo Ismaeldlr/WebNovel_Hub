@@ -1,4 +1,5 @@
 // Wuxiaworld's page and API structure: when the site changes, this is the file to update.
+import type { PublicationStatus } from '@webnovel-hub/shared';
 
 export const ORIGIN = 'https://www.wuxiaworld.com';
 
@@ -42,3 +43,14 @@ export const CHAPTER_PUBLISHED_AT = 18;
 export const CHAPTER_PRICING = 20;
 export const PRICING_IS_FREE = 1;
 export const TIMESTAMP_SECONDS = 1;
+
+/**
+ * The novel's `status` in the page data. The pages don't show it, so the numbers are read
+ * from novels whose state is known: finished ones (Martial World, A Will Eternal, The
+ * Second Coming of Gluttony, Emperor's Domination) say 0, and Martial God Asura, still
+ * going, says 1. Any other number says nothing.
+ */
+export const NOVEL_STATUS: Partial<Record<string, PublicationStatus>> = {
+  0: 'complete',
+  1: 'ongoing',
+};

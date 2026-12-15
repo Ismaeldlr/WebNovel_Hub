@@ -13,6 +13,8 @@ import * as sel from './selectors.js';
 const MAX_INDEX_PAGES = 500;
 
 abstract class ReadwnAdapter extends Adapter {
+  override readonly machineTranslated = true;
+
   canonicalize(url: string): string {
     return `${this.homeUrl}/novel/${this.slug(url)}.html`;
   }
@@ -30,6 +32,7 @@ abstract class ReadwnAdapter extends Adapter {
         html.clean(html.meta(root, 'description')),
       tags: html.texts(root.querySelectorAll(sel.GENRES)),
       coverUrl: html.imageUrl(root.querySelector(sel.COVER), page.url),
+      status: html.labelledStatus(root),
     };
   }
 

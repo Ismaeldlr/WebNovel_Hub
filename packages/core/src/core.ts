@@ -22,6 +22,7 @@ import { createHistoryService } from './services/history.js';
 import { createImportService } from './services/imports.js';
 import { createLibraryService } from './services/library.js';
 import { createNovelManagementService } from './services/novel-management.js';
+import { createDiscoverService } from './services/discover.js';
 import { createPrefetcher } from './services/prefetch.js';
 import { createPreferencesService } from './services/preferences.js';
 import { createReaderService } from './services/reader.js';
@@ -129,6 +130,7 @@ export async function createCore(options: CoreOptions): Promise<Core> {
       updates: createUpdateService(db, { maxRetries }),
       management: createNovelManagementService(db),
       accounts: createAccountService(registry, fetcher),
+      discover: createDiscoverService({ db, registry, fetcher, logger }),
       terms: createTermService(db),
       shelves: createShelfService(db),
     }),

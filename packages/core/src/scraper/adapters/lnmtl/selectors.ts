@@ -14,6 +14,8 @@ export const COVER = '.novel .media-left img';
 /** The details list: "Authors", "Current status", … */
 export const DETAILS = '.panel-body dl';
 export const AUTHORS_LABEL = 'Authors';
+/** The details row that says whether the novel is still being written. */
+export const STATUS_LABEL = /^current status\s*:?$/i;
 /** `lnmtl.volumes = [{"id", "number", …}]` in a script. */
 export const VOLUMES_MARKER = /lnmtl\.volumes\s*=\s*/;
 

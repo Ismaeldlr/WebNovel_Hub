@@ -112,6 +112,13 @@ a.sourcePill:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* "(set by you)" after a status the reader chose. */
+.factNote {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
 .newLink {
   font-weight: 700;
 }

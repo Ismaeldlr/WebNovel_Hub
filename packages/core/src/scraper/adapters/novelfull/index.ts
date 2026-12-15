@@ -20,6 +20,10 @@ abstract class NovelFullAdapter extends Adapter {
     return this.layout.novelUrl(this.slug(url));
   }
 
+  protected override searchUrl(query: string): string {
+    return this.layout.searchUrl(encodeURIComponent(query).replace(/%20/g, '+'));
+  }
+
   async fetchNovel(session: SourceSession, url: string): Promise<NovelMeta> {
     const { layout } = this;
     const page = await session.get(this.canonicalize(url), { reuse: true });
@@ -36,6 +40,7 @@ abstract class NovelFullAdapter extends Adapter {
         html.clean(html.meta(root, 'description')),
       tags: html.texts(root.querySelectorAll(layout.genres)),
       coverUrl: cover ? resolveUrl(cover, page.url) : null,
+      status: html.labelledStatus(root),
     };
   }
 

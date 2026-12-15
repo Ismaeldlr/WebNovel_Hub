@@ -1,8 +1,8 @@
 import { type IngestionJob, isJobFinished } from '@webnovel-hub/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CircleAlert, CircleCheck, RotateCcw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpen, CircleAlert, CircleCheck, Download, RotateCcw } from 'lucide-react';
 import { useEffect } from 'react';
-import { importsApi } from '../../api/catalog';
+import { fullFetchApi, importsApi } from '../../api/catalog';
 import { queryKeys } from '../../app/queryClient';
 import { Button, ButtonLink, ErrorState, ProgressBar, Spinner } from '../../components/ui';
 import { plural } from '../../lib/format';
@@ -85,6 +85,7 @@ export function ImportJob({ jobId, onRetry, onDone }: ImportJobProps) {
             >
               View novel
             </ButtonLink>
+            {!duplicate && chapterCount > 0 && <DownloadAll novelId={novelId} />}
             <Button variant="ghost" onClick={onDone}>
               Import another
             </Button>
@@ -135,7 +136,51 @@ export function ImportJob({ jobId, onRetry, onDone }: ImportJobProps) {
         </p>
         <ProgressBar label="Import progress" value={data.progressPercent} valueText={message} />
         {data.error && <p className={styles.jobHint}>{data.error.message}</p>}
+        <div className={styles.jobActions}>
+          <Button variant="ghost" size="sm" onClick={onDone}>
+            Import another while this runs
+          </Button>
+        </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Fetches every chapter of the novel just imported, so it can be read offline; the
+ * Downloads list below shows the chapters arriving.
+ */
+function DownloadAll({ novelId }: { novelId: string }) {
+  const queryClient = useQueryClient();
+  const start = useMutation({
+    mutationFn: () => fullFetchApi.start(novelId),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.fullFetch(novelId), data);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.exports });
+    },
+  });
+  if (start.isSuccess) {
+    return (
+      <p className={styles.jobText} role="status">
+        Downloading every chapter: follow it under Downloads.
+      </p>
+    );
+  }
+  return (
+    <>
+      <Button
+        variant="secondary"
+        icon={<Download aria-hidden="true" />}
+        busy={start.isPending}
+        onClick={() => start.mutate()}
+      >
+        Download all chapters
+      </Button>
+      {start.isError && (
+        <p className={styles.jobHint} role="alert">
+          {start.error.message}
+        </p>
+      )}
+    </>
   );
 }

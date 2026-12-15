@@ -1,5 +1,6 @@
 // A made-up source site for job tests: novels as JSON, chapters as small pages, served by
 // a FakeSite. Tests that run jobs don't need the saved pages of real sites.
+import type { PublicationStatus } from '@webnovel-hub/shared';
 import { silentLogger } from '../src/logger.js';
 import type { Database } from '../src/db/database.js';
 import { JobRunner } from '../src/jobs/runner.js';
@@ -23,6 +24,7 @@ export const chapterUrl = (id: number, n: number) => `${ORIGIN}/novel/${id}/${n}
 
 interface NovelData {
   title: string;
+  status?: PublicationStatus;
   chapters: { url: string; title: string; date: string | null }[];
 }
 
@@ -44,8 +46,15 @@ export class ExampleAdapter extends Adapter {
   }
 
   async fetchNovel(session: SourceSession, url: string): Promise<NovelMeta> {
-    const { title } = await this.data(session, url);
-    return { title, author: 'A. Writer', description: null, tags: [], coverUrl: null };
+    const { title, status } = await this.data(session, url);
+    return {
+      title,
+      author: 'A. Writer',
+      description: null,
+      tags: [],
+      coverUrl: null,
+      status: status ?? null,
+    };
   }
 
   async fetchChapterList(session: SourceSession, url: string): Promise<ChapterRef[]> {
@@ -64,19 +73,23 @@ export class ExampleAdapter extends Adapter {
   }
 }
 
-/** Serves novel `id` with chapters 1..`chapters`, each with a page of its own. */
+/**
+ * Serves novel `id` with chapters 1..`chapters`, each with a page of its own, and the
+ * publication `status` its page states, if any.
+ */
 export function serveNovel(
   site: FakeSite,
   id: number,
   chapters: number,
   title = `Novel ${id}`,
+  status?: PublicationStatus,
 ): FakeSite {
   const list = Array.from({ length: chapters }, (_, index) => ({
     url: chapterUrl(id, index + 1),
     title: `Chapter ${index + 1}`,
     date: `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
   }));
-  site.add(`${novelUrl(id)}.json`, jsonResponse({ title, chapters: list }));
+  site.add(`${novelUrl(id)}.json`, jsonResponse({ title, status, chapters: list }));
   for (const chapter of list)
     site.add(chapter.url, { body: `<p>The text of ${chapter.title}.</p>` });
   return site;

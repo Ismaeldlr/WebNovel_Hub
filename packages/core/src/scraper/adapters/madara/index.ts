@@ -21,6 +21,10 @@ abstract class MadaraAdapter extends Adapter {
     return `${this.homeUrl}/${this.novelsPath}/${this.slug(url)}/`;
   }
 
+  protected override searchUrl(query: string): string {
+    return `${this.homeUrl}/?s=${encodeURIComponent(query)}&post_type=wp-manga`;
+  }
+
   async fetchNovel(session: SourceSession, url: string): Promise<NovelMeta> {
     const page = await session.get(this.canonicalize(url), { reuse: true });
     const root = html.parse(page.text);
@@ -38,6 +42,7 @@ abstract class MadaraAdapter extends Adapter {
         html.clean(html.meta(root, 'og:description')),
       tags: html.texts(root.querySelectorAll(sel.GENRES)),
       coverUrl: cover ? resolveUrl(cover, page.url) : null,
+      status: html.labelledStatus(root),
     };
   }
 

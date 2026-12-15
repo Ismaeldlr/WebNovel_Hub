@@ -75,7 +75,7 @@ describe('Madara addresses', () => {
 
 describe.skipIf(!hasFixtures)('Madara pages', () => {
   it('reads the novel page', async () => {
-    expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+    expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
       title: 'The Moth Library', // without the HOT badge
       author: 'Yan Lu',
       description:

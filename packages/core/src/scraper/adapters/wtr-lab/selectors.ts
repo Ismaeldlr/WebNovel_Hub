@@ -1,6 +1,9 @@
 // WTR Lab's page structure and endpoints: when the site changes, this is the file to update.
+import type { PublicationStatus } from '@webnovel-hub/shared';
 
 export const ORIGIN = 'https://wtr-lab.com';
+/** The novel finder's search: POST {"text": query}, answered with {"data": [novel]}. */
+export const SEARCH_URL = `${ORIGIN}/api/search`;
 
 /**
  * /<language>/novel/<id>/<slug>[/chapter-<n>] and the older /<language>/serie-<id>/<slug>.
@@ -51,3 +54,9 @@ export const machineTranslationUrl = (chapterUrl: string) => `${chapterUrl}?serv
 export const SIGN_IN_URL = `${ORIGIN}/en/auth/login`;
 /** 401 {"error":"Unauthorized"} for guests; the reader's settings once signed in. */
 export const ACCOUNT_STATUS_URL = `${ORIGIN}/api/v2/user/config`;
+
+/** `serie_data.status`: what the novel page shows as "Ongoing" (0) or "Completed" (1). */
+export const SERIE_STATUS: Partial<Record<string, PublicationStatus>> = {
+  0: 'ongoing',
+  1: 'complete',
+};

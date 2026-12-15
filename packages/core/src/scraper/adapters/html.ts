@@ -1,4 +1,5 @@
 // Small helpers for reading site pages, shared by the adapters.
+import type { PublicationStatus } from '@webnovel-hub/shared';
 import { type HTMLElement, NodeType, parse } from 'node-html-parser';
 import { htmlToText } from '../../epub/normalize.js';
 import { resolveUrl } from '../urls.js';
@@ -52,6 +53,45 @@ export function imageUrl(node: Node, base: string): string | null {
 export const texts = (nodes: HTMLElement[]): string[] => [
   ...new Set(nodes.map(text).filter(Boolean)),
 ];
+
+/** Words sites use for a novel still being written, then for one that has ended. */
+const ONGOING_WORDS =
+  /\b(?:on-?going|active|updating|serializ(?:ed|ing)|continuing|releasing|hiatus)\b/i;
+const COMPLETE_WORDS = /\b(?:completed?|finished|ended)\b/i;
+
+/** The publication status a site's word means ("OnGoing", "Completed", …), or null. */
+export function publicationStatus(value: unknown): PublicationStatus | null {
+  const words = clean(value);
+  if (!words) return null;
+  if (ONGOING_WORDS.test(words)) return 'ongoing';
+  return COMPLETE_WORDS.test(words) ? 'complete' : null;
+}
+
+/** A label element: one or two text nodes at most, so its text is cheap to read. */
+const LABEL_CHILDREN = 3;
+/** Longer text beside a label is a whole section, whose words could be anything's. */
+const MAX_STATUS_TEXT = 60;
+
+/**
+ * The publication status a page states beside a label: the text of the label's parent
+ * without the label. Most sites put it so: "<h3>Status:</h3><a>Ongoing</a>",
+ * "<strong>Ongoing</strong><small>Status</small>", a "Status" icon (its `title`) beside
+ * the word, or a heading and a value in one row.
+ */
+export function labelledStatus(
+  root: HTMLElement,
+  label: RegExp = /^status\s*:?$/i,
+): PublicationStatus | null {
+  for (const node of root.querySelectorAll('*')) {
+    if (node.childNodes.length > LABEL_CHILDREN) continue;
+    const own = text(node);
+    if (!label.test(own) && !label.test(node.getAttribute('title')?.trim() ?? '')) continue;
+    const value = node.parentNode ? text(node.parentNode).replace(own, '') : '';
+    const status = value.length <= MAX_STATUS_TEXT ? publicationStatus(value) : null;
+    if (status) return status;
+  }
+  return null;
+}
 
 /** Removes every element matching `junk` from inside `node`; returns `node`. */
 export function strip(node: HTMLElement, junk: string): HTMLElement {

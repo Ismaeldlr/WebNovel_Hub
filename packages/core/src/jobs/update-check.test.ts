@@ -120,6 +120,19 @@ describe('a manual check', () => {
       update_error_message: null,
     });
   });
+
+  it("notes when the site says the novel is complete, but never over the reader's word", async () => {
+    const novel = await stored(1, 2);
+    serveNovel(site, 1, 3, 'Novel 1', 'complete');
+    await checkNow(novel.id);
+    expect(await novelRow(novel.id)).toMatchObject({ site_status: 'complete', total_chapters: 3 });
+
+    const mine = await stored(2, 1);
+    await db.query(`UPDATE novels SET reader_status = 'ongoing' WHERE id = $1`, [mine.id]);
+    serveNovel(site, 2, 1, 'Novel 2', 'complete');
+    await checkNow(mine.id);
+    expect(await novelRow(mine.id)).toMatchObject({ site_status: null, reader_status: 'ongoing' });
+  });
 });
 
 describe('a scheduled run', () => {
@@ -166,6 +179,32 @@ describe('a scheduled run', () => {
     expect(JSON.parse(rows[0]!.errors)).toEqual([
       expect.objectContaining({ novel_id: broken.id, error_type: 'unknown' }),
     ]);
+  });
+
+  it('leaves out complete novels: the run that finds one complete is its last', async () => {
+    const ending = await stored(1, 1);
+    const complete = await stored(2, 1);
+    const reopened = await stored(3, 1);
+    await db.query(`UPDATE novels SET site_status = 'complete' WHERE id IN ($1, $2)`, [
+      complete.id,
+      reopened.id,
+    ]);
+    await db.query(`UPDATE novels SET reader_status = 'ongoing' WHERE id = $1`, [reopened.id]);
+    serveNovel(site, 1, 3, 'Novel 1', 'complete');
+    serveNovel(site, 2, 2);
+    serveNovel(site, 3, 2, 'Novel 3', 'complete');
+
+    expect(await runScheduled()).toMatchObject({
+      result: '{"novels_checked":2,"new_chapters":3}',
+    });
+    expect(await novelRow(ending.id)).toMatchObject({ total_chapters: 3, site_status: 'complete' });
+    expect(await novelRow(complete.id)).toMatchObject({ total_chapters: 1, last_checked_at: null });
+    expect((await novelRow(reopened.id)).total_chapters).toBe(2);
+
+    serveNovel(site, 1, 4, 'Novel 1', 'complete');
+    await db.query('DELETE FROM update_job_runs');
+    expect(await runScheduled()).toMatchObject({ result: '{"novels_checked":1,"new_chapters":0}' });
+    expect((await novelRow(ending.id)).total_chapters).toBe(3);
   });
 
   it('is due once per interval, and not while one waits', async () => {

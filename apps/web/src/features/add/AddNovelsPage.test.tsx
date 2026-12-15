@@ -115,13 +115,14 @@ describe('Add Novels by URL', () => {
     const links = within(section).getAllByRole('link');
     // By name, without EPUB (not a site) or sites without a front page.
     expect(links.map((link) => link.textContent)).toEqual([
+      'Novel Firenovelfire.net',
       'Royal Roadroyalroad.com',
       'WTR Labwtr-lab.com',
     ]);
-    expect(links[0]).toHaveAttribute('href', 'https://www.royalroad.com');
-    expect(links[0]).toHaveAttribute('target', '_blank');
-    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(within(section).getByText(/one of these 2 sites/)).toBeVisible();
+    expect(links[1]).toHaveAttribute('href', 'https://www.royalroad.com');
+    expect(links[1]).toHaveAttribute('target', '_blank');
+    expect(links[1]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(within(section).getByText(/one of these 3 sites/)).toBeVisible();
   });
 
   it('lists sites that are still a work in progress apart', async () => {

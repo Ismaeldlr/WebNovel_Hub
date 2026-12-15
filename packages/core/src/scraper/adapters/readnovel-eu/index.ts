@@ -61,6 +61,7 @@ export class ReadNovelEuAdapter extends Adapter {
         : original
           ? sel.originalCoverUrl(original)
           : null,
+      status: html.publicationStatus(novel.status),
     };
   }
 

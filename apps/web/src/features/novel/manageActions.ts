@@ -1,4 +1,9 @@
-import { COVER_UPLOAD, type NovelDetail, type NovelDetailsUpdate } from '@webnovel-hub/shared';
+import {
+  COVER_UPLOAD,
+  type NovelDetail,
+  type NovelDetailsUpdate,
+  type PublicationStatus,
+} from '@webnovel-hub/shared';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { novelsApi } from '../../api/catalog';
@@ -87,6 +92,44 @@ export function useUpdateDetails(novelId: string) {
       refreshNovelViews(queryClient, novelId);
       toast({ title: 'Details saved', tone: 'success' });
     },
+  });
+}
+
+/**
+ * Says whether a novel is complete, over what its site says (null follows the site again).
+ * Scheduled checks leave complete novels out.
+ */
+export function useSetPublication() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (change: {
+      novelId: string;
+      title: string;
+      publication: PublicationStatus | null;
+    }) => novelsApi.updateDetails(change.novelId, { publication: change.publication }),
+    onSuccess: (novel, { title }) => {
+      queryClient.setQueryData<NovelDetail>(queryKeys.novel(novel.id), novel);
+      refreshNovelViews(queryClient, novel.id);
+      toast(
+        novel.publication.status === 'complete'
+          ? {
+              title: `“${title}” is complete`,
+              description: "It's no longer checked for new chapters on schedule.",
+              tone: 'success',
+            }
+          : {
+              title:
+                novel.publication.status === 'ongoing'
+                  ? `“${title}” is ongoing`
+                  : `“${title}” is no longer marked complete`,
+              description: 'Scheduled checks look for its new chapters again.',
+              tone: 'success',
+            },
+      );
+    },
+    onError: (error) =>
+      toast({ title: "Couldn't change it", description: error.message, tone: 'error' }),
   });
 }
 

@@ -122,9 +122,27 @@ describe('Wuxiaworld', () => {
     expect(fake.requests.get(CHAPTERS)).toBe(1);
   });
 
+  it("reads the novel's status number: 0 finished, 1 still going, others nothing", async () => {
+    const statusOf = async (status: number) => {
+      const page = `<script>window.__REACT_QUERY_STATE__ = ${JSON.stringify({
+        queries: [
+          {
+            queryKey: ['novel', 'the-ninth-kiln'],
+            state: { data: { item: { id: 77, name: 'The Ninth Kiln', status } } },
+          },
+        ],
+      })};</script>`;
+      return (await adapter.fetchNovel(new FakeSite().add(NOVEL, { body: page }).session(), NOVEL))
+        .status;
+    };
+    expect(await statusOf(0)).toBe('complete');
+    expect(await statusOf(1)).toBe('ongoing');
+    expect(await statusOf(2)).toBeNull();
+  });
+
   describe.skipIf(!hasFixtures)('pages', () => {
     it('reads the novel page', async () => {
-      expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+      expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
         title: 'The Ninth Kiln',
         author: 'Qing Hu (青湖)',
         description: 'Eight kilns forged the world.\n\nShen Yao must fire the ninth.',

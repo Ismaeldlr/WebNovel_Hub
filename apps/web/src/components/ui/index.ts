@@ -13,7 +13,15 @@ export { ChoiceGroup, ChoiceLabel } from './ChoiceGroup';
 export { ConfirmDialog } from './ConfirmDialog';
 export { Dialog } from './Dialog';
 export { Select, TextArea, TextField, type SelectOption } from './Fields';
-export { Menu, MenuHeader, MenuItem, MenuSeparator, Popover, type TriggerProps } from './Menu';
+export {
+  Menu,
+  type MenuHandle,
+  MenuHeader,
+  MenuItem,
+  MenuSeparator,
+  Popover,
+  type TriggerProps,
+} from './Menu';
 export { Notice, type NoticeTone } from './Notice';
 export { usePopoverClose } from './popover';
 export { ProgressBar } from './ProgressBar';

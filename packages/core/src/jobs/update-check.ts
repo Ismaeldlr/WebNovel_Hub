@@ -14,9 +14,14 @@
 // on to the next novel and leaves the retry to the next run; a manual check is retried
 // like any job and flags the novel only when its last attempt fails. The run records the
 // novels checked, the chapters found and each failure; its status follows its job (a
-// trigger in the schema). A scheduled run then tells the reader, as they chose, about the
+// trigger in the schema).
+//
+// Each check also reads whether the site now says the novel is complete (unless the reader
+// said so themselves). Complete novels are left out of the scheduled runs: the run that
+// finds a novel complete still stores its last chapters, and later runs pass it by. The
+// reader can still check one by hand. A scheduled run then tells the reader, as they chose, about the
 // new chapters and about novels whose check started failing.
-import { EPUB_SOURCE } from '@webnovel-hub/shared';
+import { EPUB_SOURCE, type PublicationStatus } from '@webnovel-hub/shared';
 import type { Queryable } from '../db/database.js';
 import { NOW } from '../db/sql.js';
 import {
@@ -24,8 +29,10 @@ import {
   novelsToAnnounce,
   unseenNewChapters,
 } from '../repositories/notifications.js';
+import { NOVEL_IS_COMPLETE } from '../repositories/novels.js';
 import { findPreferences } from '../repositories/preferences.js';
 import type { Adapter, ChapterRef } from '../scraper/adapters/base.js';
+import type { SourceSession } from '../scraper/session.js';
 import {
   InvalidJob,
   NetworkError,
@@ -52,6 +59,8 @@ interface Novel {
   title: string;
   source: string;
   source_url: string;
+  /** The reader's own publication status, which a site's never replaces. */
+  reader_status: PublicationStatus | null;
 }
 
 interface Outcome {
@@ -75,9 +84,9 @@ export const checkNovelsForUpdates: Handler = async (ctx) => {
   // A retried run (after a timeout, or the app closing) skips the novels it already
   // checked: their last check is newer than the run's first start.
   const { rows: novels } = await ctx.db.query<Novel>(
-    `SELECT n.id, n.title, n.source, n.source_url
+    `SELECT n.id, n.title, n.source, n.source_url, n.reader_status
      FROM novels n JOIN library_entries e ON e.novel_id = n.id
-     WHERE n.source <> $1 AND ${CHECKED_ENTRIES}
+     WHERE n.source <> $1 AND ${CHECKED_ENTRIES} AND NOT ${NOVEL_IS_COMPLETE}
        AND (n.last_checked_at IS NULL OR n.last_checked_at < $2)
      ORDER BY n.last_checked_at NULLS FIRST, n.created_at`,
     [EPUB_SOURCE, started[0]?.started_at ?? null],
@@ -154,7 +163,7 @@ async function announce(ctx: JobContext, updated: Announced[], failing: Announce
 export const checkNovelForUpdates: Handler = async (ctx) => {
   runId(ctx);
   const { rows } = await ctx.db.query<Novel>(
-    'SELECT id, title, source, source_url FROM novels WHERE id = $1',
+    'SELECT id, title, source, source_url, reader_status FROM novels WHERE id = $1',
     [ctx.job.novelId],
   );
   const novel = rows[0];
@@ -178,11 +187,15 @@ export const checkNovelForUpdates: Handler = async (ctx) => {
 async function checkNovel(ctx: JobContext, novel: Novel, manual: boolean): Promise<Outcome> {
   let adapter: Adapter;
   let chapters: ChapterRef[];
+  let status: PublicationStatus | null;
   try {
-    ({ adapter, chapters } = await fetchChapterList(ctx, novel));
+    ({ adapter, chapters, status } = await fetchChapterList(ctx, novel));
   } catch (error) {
     ctx.signal.throwIfAborted();
     return { newChapters: 0, error: classify(error) };
+  }
+  if (status) {
+    await ctx.db.query('UPDATE novels SET site_status = $2 WHERE id = $1', [novel.id, status]);
   }
   try {
     const stored = await storeNewChapters(ctx, novel, adapter, chapters, manual);
@@ -220,9 +233,32 @@ async function fetchChapterList(ctx: JobContext, novel: Novel) {
       adapter.fetchChapterList(session, novel.source_url),
       timeout,
     ]);
-    return { adapter, chapters };
+    const status =
+      novel.reader_status === null
+        ? await Promise.race([siteStatus(ctx, adapter, session, novel), timeout])
+        : null;
+    return { adapter, chapters, status };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * What the site says about the novel being complete, or null. Its page is usually cached
+ * from reading the chapter list; a failure here never fails the check.
+ */
+async function siteStatus(
+  ctx: JobContext,
+  adapter: Adapter,
+  session: SourceSession,
+  novel: Novel,
+): Promise<PublicationStatus | null> {
+  try {
+    return await adapter.fetchStatus(session, novel.source_url);
+  } catch (error) {
+    ctx.signal.throwIfAborted();
+    ctx.logger.debug({ novel: novel.id, err: error }, 'could not read the publication status');
+    return null;
   }
 }
 

@@ -1,4 +1,9 @@
-import { LIBRARY_STATUSES, type LibraryState, type LibraryStatus } from '@webnovel-hub/shared';
+import {
+  LIBRARY_STATUSES,
+  type LibraryState,
+  type LibraryStatus,
+  type PublicationStatus,
+} from '@webnovel-hub/shared';
 
 export const STATUS_LABELS: Record<LibraryStatus, string> = {
   reading: 'Reading',
@@ -12,6 +17,15 @@ export const STATUS_OPTIONS = LIBRARY_STATUSES.map((status) => ({
   value: status,
   label: STATUS_LABELS[status],
 }));
+
+/**
+ * How a novel's publication status reads: "Complete", so it isn't taken for the library's
+ * "Completed", which says the reader finished it.
+ */
+export const PUBLICATION_LABELS: Record<PublicationStatus, string> = {
+  ongoing: 'Ongoing',
+  complete: 'Complete',
+};
 
 /** The reader route. */
 export const readerPath = (novelId: string, chapter: number) => `/reader/${novelId}/${chapter}`;

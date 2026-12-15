@@ -9,6 +9,7 @@ import { queryKeys } from '../../app/queryClient';
 import { BrandMark } from '../../components/BrandMark';
 import { IconButton } from '../../components/ui';
 import { plural } from '../../lib/format';
+import { useDownloads } from '../add/useDownloads';
 import { EditShelvesDialog } from '../library/Shelves';
 import styles from './Sidebar.module.css';
 
@@ -17,6 +18,8 @@ import styles from './Sidebar.module.css';
  * manual check refreshes it at once; this catches what the scheduled checks find.
  */
 export const NEW_CHAPTERS_REFRESH_MS = 5 * 60_000;
+/** Add Novels, which lists the downloads. */
+const ADD_PATH = '/add';
 
 interface SidebarProps {
   id: string;
@@ -53,6 +56,8 @@ export function Sidebar({
     refetchInterval: NEW_CHAPTERS_REFRESH_MS,
   });
   const newCount = newChapters.data ?? 0;
+  // Imports and whole-novel fetches still running, shown on Add Novels.
+  const downloading = useDownloads().activeCount;
   return (
     <aside
       ref={ref}
@@ -96,6 +101,14 @@ export function Sidebar({
                     >
                       <Icon className={styles.icon} aria-hidden="true" />
                       <span className={styles.label}>{label}</span>
+                      {path === ADD_PATH && downloading > 0 && (
+                        <span className={styles.count} data-kind="activity">
+                          <span aria-hidden="true">{downloading}</span>
+                          <span className="visually-hidden">
+                            , {plural(downloading, 'download')} running
+                          </span>
+                        </span>
+                      )}
                       {path === HOME_PATH && newCount > 0 && (
                         <span className={styles.count}>
                           <span aria-hidden="true">{newCount.toLocaleString()}</span>

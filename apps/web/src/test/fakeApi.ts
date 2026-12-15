@@ -1,5 +1,8 @@
 import {
+  type AlternativesResponse,
   type ChapterSummary,
+  type DiscoverHit,
+  type DiscoverSite,
   EDITABLE_PREFERENCES,
   type HistoryEntry,
   type HistoryNovelItem,
@@ -11,6 +14,7 @@ import {
   type LibraryStatus,
   type NovelDetail,
   type NovelSummary,
+  type PublicationStatus,
   type Profile,
   READER_PREFERENCE_DEFAULTS,
   type ReaderChapterResponse,
@@ -49,7 +53,40 @@ export const SOURCES: SourceSite[] = [
     importable: true,
     inProgress: true,
   },
+  {
+    key: 'novel_fire',
+    name: 'Novel Fire',
+    homeUrl: 'https://novelfire.net',
+    hosts: ['novelfire.net'],
+    importable: true,
+    inProgress: false,
+  },
   { key: 'epub', name: 'EPUB', homeUrl: null, hosts: [], importable: false, inProgress: false },
+];
+
+/** GET /discover/sites. */
+export const DISCOVER_SITES: DiscoverSite[] = [
+  {
+    key: 'wtr_lab',
+    name: 'WTR Lab',
+    machineTranslated: true,
+    needsWebView: false,
+    available: true,
+  },
+  {
+    key: 'ranobes',
+    name: 'Ranobes',
+    machineTranslated: false,
+    needsWebView: true,
+    available: true,
+  },
+  {
+    key: 'novel_fire',
+    name: 'Novel Fire',
+    machineTranslated: false,
+    needsWebView: false,
+    available: true,
+  },
 ];
 
 type SearchItem = { novel: NovelSummary; inLibrary: boolean };
@@ -109,6 +146,16 @@ export interface FakeApi {
   preferences: ReaderPreferences;
   /** Every PATCH /user/preferences body, in order. */
   preferenceSaves: Record<string, unknown>[];
+  /**
+   * GET /discover/search: each site's hits by its key (none when missing), or a failure
+   * answered with its status and message.
+   */
+  discoverHits: Record<string, DiscoverHit[] | { status: number; error: string }>;
+  /** The `site:q` of every GET /discover/search, in order. */
+  discoverSearches: string[];
+  /** GET /discover/alternatives: the answer, or a failure; waits for the gate when set. */
+  alternatives: AlternativesResponse | { status: number; error: string } | null;
+  alternativesGate: Promise<void> | null;
   /** GET /sources/wtr_lab/account: null when this device can't tell (the default). */
   wtrLabSignedIn: boolean | null;
   /** When set, PATCH /user/preferences fails with a 400 and this message. */
@@ -147,6 +194,7 @@ function summary(novel: NovelSummary): NovelSummary {
     coverUrl: novel.coverUrl,
     totalChapters: novel.totalChapters,
     updateFailure: novel.updateFailure,
+    publication: novel.publication,
     lastCheckedAt: novel.lastCheckedAt,
     latestChapterAt: novel.latestChapterAt,
   };
@@ -209,6 +257,8 @@ interface NovelOptions {
   failed?: number[];
   /** Chapter numbers whose text is stored. */
   fetched?: number[];
+  /** What its site says about it being complete (none by default). */
+  siteStatus?: PublicationStatus | null;
 }
 
 /** Adds a novel to the fake catalog; returns its id. */
@@ -231,6 +281,11 @@ export function addNovel(api: FakeApi, options: NovelOptions = {}): string {
     coverUrl: null,
     totalChapters: total,
     updateFailure: null,
+    publication: {
+      status: options.siteStatus ?? null,
+      site: options.siteStatus ?? null,
+      reader: null,
+    },
     lastCheckedAt: '2026-09-26T10:00:00.000Z',
     lastScrapedAt: '2026-09-26T10:00:00.000Z',
     latestChapterAt:
@@ -302,6 +357,10 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
     shelves: [],
     preferenceSaves: [],
     wtrLabSignedIn: null,
+    discoverHits: {},
+    discoverSearches: [],
+    alternatives: null,
+    alternativesGate: null,
     preferenceSaveError: null,
     preferencesGate: null,
     epubUploads: [],
@@ -501,6 +560,14 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
       if (body.author !== undefined) novel.author = (body.author as string) || null;
       if (body.description !== undefined) novel.description = (body.description as string) || null;
       if (Array.isArray(body.tags)) novel.tags = body.tags as string[];
+      if (body.publication !== undefined) {
+        const reader = body.publication as PublicationStatus | null;
+        novel.publication = {
+          ...novel.publication,
+          reader,
+          status: reader ?? novel.publication.site,
+        };
+      }
     }
     return reply(200, { novel: { ...novel, library: api.library.get(id) ?? null } });
   };
@@ -634,6 +701,23 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
         return terms(route, id, body);
       case 'GET /sources':
         return reply(200, { sources: SOURCES });
+      case 'GET /discover/:id': {
+        if (id === 'sites') return reply(200, { sites: DISCOVER_SITES });
+        if (id === 'search') {
+          const key = search.get('site') ?? '';
+          api.discoverSearches.push(`${key}:${search.get('q') ?? ''}`);
+          const site = DISCOVER_SITES.find((entry) => entry.key === key);
+          const hits = api.discoverHits[key] ?? [];
+          if (!Array.isArray(hits)) return reply(hits.status, null, hits.error);
+          return reply(200, { site: { key, name: site?.name ?? key }, hits });
+        }
+        if (id === 'alternatives') {
+          const answer = api.alternatives;
+          if (answer === null) return reply(502, null, 'Ranobes is limiting requests right now.');
+          return 'error' in answer ? reply(answer.status, null, answer.error) : reply(200, answer);
+        }
+        return notFound('Not found.');
+      }
       case 'GET /sources/:id/account':
         return reply(200, {
           signInUrl: 'https://wtr-lab.com/en/auth/login',
@@ -1220,6 +1304,7 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
     if (api.preferencesGate && request.method === 'GET' && path === '/user/preferences') {
       await api.preferencesGate;
     }
+    if (api.alternativesGate && path === '/discover/alternatives') await api.alternativesGate;
     const answer = catalog(request.method, path, url.searchParams, body);
     if (answer.headers.get('Content-Type')?.includes('application/json')) {
       return { status: answer.status, body: await answer.json() };

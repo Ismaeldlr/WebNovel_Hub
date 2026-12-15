@@ -179,6 +179,12 @@
   text-align: center;
 }
 
+/* Downloads running, on Add Novels: an arrow as well as the number. */
+.count[data-kind='activity']::before {
+  content: '↓';
+  margin-right: 0.1rem;
+}
+
 /* The current page: a solid bar at the edge, a heavier label and an accent icon. */
 .link[aria-current='page'] {
   background: var(--paper-raised);

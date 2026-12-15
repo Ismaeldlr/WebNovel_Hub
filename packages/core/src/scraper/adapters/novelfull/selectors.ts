@@ -7,6 +7,8 @@ export interface Layout {
   /** Matches the novel page and its chapter pages; the `slug` group names the novel. */
   novelPath: RegExp;
   novelUrl: (slug: string) => string;
+  /** The search page, for a query already encoded for a URL. */
+  searchUrl: (query: string) => string;
   /** The chapter list endpoint, for the novel's id (or slug). */
   chapterListUrl: (id: string) => string;
   /** The element whose `data-novel-id` the endpoint wants; null when it takes the slug. */
@@ -36,6 +38,7 @@ export const READNOVELFULL: Layout = {
   origin: READNOVELFULL_ORIGIN,
   novelPath: HTML_PATHS,
   novelUrl: (slug) => `${READNOVELFULL_ORIGIN}/${slug}.html`,
+  searchUrl: (query) => `${READNOVELFULL_ORIGIN}/novel-list/search?keyword=${query}`,
   chapterListUrl: (id) => `${READNOVELFULL_ORIGIN}/ajax/chapter-archive?novelId=${id}`,
   novelId: '#rating[data-novel-id]',
   chapterItems: 'a[href]',
@@ -54,6 +57,7 @@ export const NOVGO: Layout = {
   origin: NOVGO_ORIGIN,
   novelPath: HTML_PATHS,
   novelUrl: (slug) => `${NOVGO_ORIGIN}/${slug}.html`,
+  searchUrl: (query) => `${NOVGO_ORIGIN}/search?keyword=${query}`,
   chapterListUrl: (id) => `${NOVGO_ORIGIN}/ajax-chapter-option?novelId=${id}`,
   novelId: '[data-novel-id]',
   chapterItems: 'option[value]',
@@ -72,6 +76,7 @@ export const NOVELPING: Layout = {
   origin: NOVELPING_ORIGIN,
   novelPath: /^\/book\/(?<slug>[^/]+)(?:\/[^/]+)?\/?$/,
   novelUrl: (slug) => `${NOVELPING_ORIGIN}/book/${slug}`,
+  searchUrl: (query) => `${NOVELPING_ORIGIN}/search?keyword=${query}`,
   chapterListUrl: (id) => `${NOVELPING_ORIGIN}/ajax/chapter-archive?novelId=${id}`,
   novelId: null,
   // The list comes inside <template> elements; the parser reads into them.

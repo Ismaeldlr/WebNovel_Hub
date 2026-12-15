@@ -2,7 +2,6 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: var(--radius-lg);
   background: var(--paper-raised);
@@ -20,6 +19,8 @@
 .coverWrap {
   position: relative;
   padding: var(--space-4) var(--space-4) 0;
+  /* The card doesn't clip (its menu drops out of it): the backdrop keeps to its corners. */
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
   background: linear-gradient(to bottom, var(--paper-sunken), var(--paper-raised));
 }
 
@@ -108,8 +109,42 @@
   flex: 1;
 }
 
-.coverProgress {
+.coverProgress,
+.progressStatus {
   display: none;
+}
+
+.menu {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+/* Touch: a long press opens the menu, so it selects no text and drags no cover; the cover
+   gives under the finger meanwhile. */
+@media (pointer: coarse) {
+  .card {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .card img,
+  .card a {
+    -webkit-user-drag: none;
+  }
+
+  .coverWrap {
+    transition: transform var(--duration) var(--ease-out);
+  }
+
+  .card:active .coverWrap {
+    transform: scale(0.97);
+  }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .card:active .coverWrap {
+    transform: none;
+  }
 }
 
 /* Phones: two to a row, so only the cover (with the progress along its edge), the title
@@ -176,7 +211,7 @@
 
   .author,
   .badges,
-  .titleRow > :not(h3),
+  .titleRow > :not(h3, .menu),
   .body > div:has(select),
   .actions,
   .progress [role='progressbar'] {
@@ -191,6 +226,15 @@
 
   .progressText {
     font-weight: 600;
+  }
+
+  .progressStatus {
+    display: inline;
+    color: var(--ok);
+  }
+
+  .menu {
+    margin: -6px -8px 0 0;
   }
 
   .newBadge {

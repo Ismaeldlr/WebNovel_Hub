@@ -1,5 +1,10 @@
+import type { PublicationStatus } from '@webnovel-hub/shared';
 import type { SourceSession } from '../session.js';
+import { searchHits } from '../search.js';
 import { parseHttpUrl } from '../urls.js';
+
+/** How many chapters `fetchFirstChapters` returns, at most, from a whole list. */
+const FIRST_CHAPTERS = 30;
 
 export interface NovelMeta {
   title: string;
@@ -7,6 +12,8 @@ export interface NovelMeta {
   description: string | null;
   tags: string[];
   coverUrl: string | null;
+  /** Whether the site says the novel is still being written; null or left out: it doesn't say. */
+  status?: PublicationStatus | null;
 }
 
 /** One entry of a novel's chapter list, in reading order. */
@@ -27,11 +34,17 @@ export interface ChapterHtml {
   title: string | null;
 }
 
-/**
- * Everything about one source site: its addresses and how to read its pages. It knows
- * nothing about the database or jobs, fetches only through the session it is given, and
- * throws `StructureChanged` when something it needs is missing from a page.
- */
+/** A novel found by searching a site by name. */
+export interface SearchHit {
+  /** The novel's canonical URL, ready to import. */
+  url: string;
+  title: string;
+  author: string | null;
+  coverUrl: string | null;
+  /** Chapters on the site, when its search results say. */
+  chapters: number | null;
+}
+
 /**
  * A site account the app signs in to through its web view, whose cookies the rendered
  * pages then share. The reader signs in on the site's own page, in a window of the app.
@@ -45,6 +58,11 @@ export interface SiteAccount {
   signedIn(html: string): boolean | null;
 }
 
+/**
+ * Everything about one source site: its addresses and how to read its pages. It knows
+ * nothing about the database or jobs, fetches only through the session it is given, and
+ * throws `StructureChanged` when something it needs is missing from a page.
+ */
 export abstract class Adapter {
   /** The `source_sites` key stored on novels, such as `royal_road`. */
   abstract readonly source: string;
@@ -68,6 +86,59 @@ export abstract class Adapter {
   readonly inProgress: boolean = false;
   /** The site's account, for sites that show some pages only to signed-in readers. */
   readonly account: SiteAccount | null = null;
+  /**
+   * The site's chapters are machine translations. Such a site never holds the same
+   * translation as a human-translated one, so it isn't offered as a faster copy of one.
+   */
+  readonly machineTranslated: boolean = false;
+  /** Searching the site needs the app's web view (pages behind a browser check). */
+  readonly searchNeedsWebView: boolean = false;
+  /**
+   * The site's search answers only novels that match (an API, not a page that also links
+   * other novels), so its hits are kept even when their titles read differently.
+   */
+  readonly searchMatchesOnly: boolean = false;
+
+  /**
+   * The site's search page for `query`, for sites whose search is an ordinary page; null
+   * (the default) when the app can't search the site by name.
+   */
+  protected searchUrl(_query: string): string | null {
+    return null;
+  }
+
+  /** Whether the site can be searched by name. */
+  get searchable(): boolean {
+    return this.searchUrl('a') !== null;
+  }
+
+  /**
+   * Novels whose name matches `query`, in the site's order. By default the search page is
+   * read for links to novels: see `searchHits`.
+   */
+  async search(session: SourceSession, query: string): Promise<SearchHit[]> {
+    const url = this.searchUrl(query);
+    if (url === null) return [];
+    const page = await session.get(url);
+    return searchHits(this, page.text, page.url);
+  }
+
+  /**
+   * The novel's first chapters, in reading order (at least one when it has any). By
+   * default from the whole list; sites whose list takes many pages read only the page that
+   * holds the first ones.
+   */
+  async fetchFirstChapters(session: SourceSession, url: string): Promise<ChapterRef[]> {
+    return (await this.fetchChapterList(session, url)).slice(0, FIRST_CHAPTERS);
+  }
+
+  /**
+   * What the site says now about whether the novel is still being written, for the update
+   * checks. By default from the novel's page, as at import.
+   */
+  async fetchStatus(session: SourceSession, url: string): Promise<PublicationStatus | null> {
+    return (await this.fetchNovel(session, url)).status ?? null;
+  }
 
   /** Whether `url` is any page of this site. */
   matches(url: string): boolean {

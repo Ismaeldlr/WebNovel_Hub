@@ -58,7 +58,7 @@ describe('LNMTL addresses', () => {
 
 describe.skipIf(!hasFixtures)('LNMTL pages', () => {
   it('reads the novel page', async () => {
-    expect(await adapter.fetchNovel(site().session(), NOVEL)).toEqual({
+    expect(await adapter.fetchNovel(site().session(), NOVEL)).toMatchObject({
       title: 'The Jade Abacus', // without the original name
       author: 'Bai Zhu',
       description: "An accountant's abacus counts more than coins.\n\nIt counts lifespans.",

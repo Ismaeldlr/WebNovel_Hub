@@ -86,8 +86,8 @@ async function store(
   const inserted = await tx.query(
     `INSERT INTO novels (id, source, source_url, title, author, title_key, author_key,
                          description, tags, cover_source_url, total_chapters, last_scraped_at,
-                         latest_chapter_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, ${NOW}, $12)
+                         latest_chapter_at, site_status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, ${NOW}, $12, $13)
      ON CONFLICT (source_url) DO NOTHING
      RETURNING id`,
     [
@@ -103,6 +103,7 @@ async function store(
       meta.coverUrl,
       chapters.length,
       latest,
+      meta.status ?? null,
     ],
   );
   if (inserted.rows.length === 0) {

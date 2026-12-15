@@ -1,8 +1,11 @@
 import type {
+  AlternativesResponse,
   ChapterFetchResponse,
   ClearDownloadsResponse,
   ChapterOrder,
   ChapterPage,
+  DiscoverSearchResponse,
+  DiscoverSitesResponse,
   ExportListResponse,
   ImportEpubResponse,
   ImportUrlResponse,
@@ -64,6 +67,17 @@ export const accountsApi = {
     }),
 };
 
+/** /discover: novels found on the sites by name, and faster copies of a novel. */
+export const discoverApi = {
+  sites: async (signal?: AbortSignal) =>
+    (await apiRequest<DiscoverSitesResponse>('/discover/sites', { signal })).sites,
+  search: (site: string, q: string, signal?: AbortSignal) =>
+    apiRequest<DiscoverSearchResponse>(`/discover/search${query({ site, q })}`, { signal }),
+  /** Takes a minute or two: the original site's first chapter is read and compared. */
+  alternatives: (url: string, signal?: AbortSignal) =>
+    apiRequest<AlternativesResponse>(`/discover/alternatives${query({ url })}`, { signal }),
+};
+
 /** /import and /jobs. */
 export const importsApi = {
   /** Resolves to the job id (202); a 409 throws an ApiError with an ImportConflict. */
@@ -87,7 +101,7 @@ export interface ChapterParams {
 
 /** /novels, and managing a novel you imported. */
 export const novelsApi = {
-  /** PATCH: the title, author, description or tags; resolves to the novel as saved. */
+  /** PATCH: the title, author, description, tags or publication status; resolves to the novel as saved. */
   updateDetails: async (novelId: string, changes: NovelDetailsUpdate) =>
     (
       await apiRequest<NovelResponse>(`/novels/${id(novelId)}`, {
