@@ -26,6 +26,8 @@ export interface FullFetchState {
   starting: boolean;
   stopping: boolean;
   start: () => void;
+  /** Fetches the chapters from `chapter` on, leaving those before it alone. */
+  startFrom: (chapter: number) => void;
   stop: () => void;
 }
 
@@ -41,7 +43,7 @@ export function useFullFetchControls(novelId: string, onChange: (data: FullFetch
     void queryClient.invalidateQueries({ queryKey: queryKeys.exports });
   };
   const start = useMutation({
-    mutationFn: () => fullFetchApi.start(novelId),
+    mutationFn: (fromChapter?: number) => fullFetchApi.start(novelId, fromChapter),
     onSuccess: changed,
     onError: (error) =>
       toast({ title: "Couldn't fetch all chapters", description: error.message, tone: 'error' }),
@@ -80,7 +82,8 @@ export function fullFetchState(
     totalChapters: data?.totalChapters ?? options.totalChapters,
     starting: start.isPending,
     stopping: stop.isPending,
-    start: () => start.mutate(),
+    start: () => start.mutate(undefined),
+    startFrom: (chapter) => start.mutate(chapter),
     stop: () => stop.mutate(),
   };
 }

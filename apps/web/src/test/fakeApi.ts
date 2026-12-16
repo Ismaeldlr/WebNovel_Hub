@@ -93,6 +93,9 @@ type SearchItem = { novel: NovelSummary; inLibrary: boolean };
 
 type Novel = Omit<NovelDetail, 'library'>;
 
+/** A whole-novel fetch as a test sets it up: its scope is counted when it is sent. */
+type FakeFullFetch = Omit<FullFetch, 'fromChapter' | 'scope'> & { fromChapter?: number | null };
+
 export interface FakeApi {
   /** When true, every request fails as if the library couldn't be read. */
   unreachable: boolean;
@@ -134,14 +137,17 @@ export interface FakeApi {
   checkScript: Partial<UpdateRun>[];
   /** GET /update-jobs, newest first. */
   updateRuns: UpdateRun[];
-  /** The latest "Fetch all chapters" of each novel, by novel id. */
-  fullFetches: Map<string, FullFetch>;
+  /**
+   * The latest "Fetch all chapters" of each novel, by novel id; its scope is counted from
+   * the novel's chapters when it is sent.
+   */
+  fullFetches: Map<string, FakeFullFetch>;
   /**
    * How the worker moves a novel's fetch along: after each poll of
    * GET /novels/:id/fetch-all, the next change is applied, with `stored` more chapters
    * stored. A completed fetch stores the rest.
    */
-  fullFetchScript: (Partial<FullFetch> & { stored?: number })[];
+  fullFetchScript: (Partial<FakeFullFetch> & { stored?: number })[];
   /** The signed-in user's preferences (GET and PATCH /user/preferences, reader responses). */
   preferences: ReaderPreferences;
   /** Every PATCH /user/preferences body, in order. */
@@ -862,7 +868,7 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
       case 'POST /novels/:id/fetch-all':
       case 'GET /novels/:id/fetch-all':
       case 'DELETE /novels/:id/fetch-all':
-        return fullFetch(method, id);
+        return fullFetch(method, id, body);
       case 'GET /novels/:id/epub':
         return epub(id);
       case 'GET /exports':
@@ -1070,24 +1076,36 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
   /** A novel's latest whole-novel fetch and its stored chapters, as the API answers. */
   const fullFetchResponse = (novelId: string) => {
     const chapters = api.novels.get(novelId)?.chapters ?? [];
+    const fetch = api.fullFetches.get(novelId);
+    const fromChapter = fetch?.fromChapter ?? null;
+    const covered = chapters.filter((chapter) => chapter.number >= (fromChapter ?? 1));
     return {
-      fetch: api.fullFetches.get(novelId) ?? null,
+      fetch: fetch
+        ? ({
+            ...fetch,
+            fromChapter,
+            scope: {
+              stored: covered.filter((chapter) => chapter.isFetched).length,
+              total: covered.length,
+            },
+          } satisfies FullFetch)
+        : null,
       storedChapters: chapters.filter((chapter) => chapter.isFetched).length,
       totalChapters: chapters.length,
     };
   };
 
   /** "Fetch all chapters" of a novel. */
-  const fullFetch = (method: string, novelId: string) => {
+  const fullFetch = (method: string, novelId: string, request: Record<string, unknown>) => {
     const entry = api.novels.get(novelId);
     if (!entry) return notFound('Novel not found.');
     const current = api.fullFetches.get(novelId) ?? null;
     const active = current !== null && !isJobFinished(current.status);
     const body = () => fullFetchResponse(novelId);
     const store = (count: number) => {
-      for (const chapter of entry.chapters.filter((c) => !c.isFetched).slice(0, count)) {
-        chapter.isFetched = true;
-      }
+      const from = current?.fromChapter ?? 1;
+      const missing = entry.chapters.filter((c) => !c.isFetched && c.number >= from);
+      for (const chapter of missing.slice(0, count)) chapter.isFetched = true;
     };
 
     if (method === 'POST') {
@@ -1095,11 +1113,17 @@ export function fakeApi(initial: Partial<Pick<FakeApi, 'unreachable'>> = {}): Fa
         return reply(409, null, 'EPUB novels have every chapter stored already.');
       }
       if (active) return reply(202, body());
-      if (entry.chapters.every((chapter) => chapter.isFetched)) {
+      const from = typeof request.fromChapter === 'number' ? request.fromChapter : 1;
+      const covered = entry.chapters.filter((chapter) => chapter.number >= from);
+      if (covered.length === 0) {
+        return reply(409, null, `This novel has no chapter ${from}.`);
+      }
+      if (covered.every((chapter) => chapter.isFetched)) {
         return reply(409, null, 'Every chapter of this novel is stored already.');
       }
       counter += 1;
       api.fullFetches.set(novelId, {
+        fromChapter: from > 1 ? from : null,
         id: `fetch-all-${counter}`,
         status: 'pending',
         progressMessage: 'Waiting to start…',

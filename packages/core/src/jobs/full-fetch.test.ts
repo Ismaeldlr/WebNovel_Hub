@@ -78,8 +78,8 @@ async function novelWith(id: number, chapters: number, fetched: number[] = []) {
   return novel;
 }
 
-async function fetchAll(novelId: string) {
-  await enqueueFullFetch(db, { novelId, source: 'example', maxRetries: 0 });
+async function fetchAll(novelId: string, fromChapter?: number) {
+  await enqueueFullFetch(db, { novelId, source: 'example', maxRetries: 0, fromChapter });
   const { rows } = await db.query<{ id: string }>(
     `SELECT id FROM scrape_jobs WHERE novel_id = $1`,
     [novelId],
@@ -109,6 +109,20 @@ describe('fetching a whole novel', () => {
     expect(site.log.map((request) => request.url)).toEqual([1, 3, 4].map((n) => chapterUrl(1, n)));
     // The example site pauses 1 s, plus 30 % (the test's fixed random), between chapters.
     expect(pauses).toEqual([1_300, 1_300]);
+  });
+
+  it('leaves the chapters before its first chapter alone', async () => {
+    serveNovel(site, 1, 6);
+    const novel = await novelWith(1, 6, [5]);
+    const jobId = await fetchAll(novel.id, 3);
+    await runner.start();
+    expect(await finishedJob(db, jobId)).toMatchObject({
+      status: 'completed',
+      result: '{"fetched":3,"failed":0}',
+      progress_message: 'Fetched 4 of 4 chapters',
+    });
+    expect(await storedNumbers(novel.id)).toEqual([3, 4, 5, 6]);
+    expect(site.log.map((request) => request.url)).toEqual([3, 4, 6].map((n) => chapterUrl(1, n)));
   });
 
   it('cools down when the site refuses, slows the site, and tries the chapter again', async () => {

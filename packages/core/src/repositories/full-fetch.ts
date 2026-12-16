@@ -31,6 +31,9 @@ interface FullFetchRow {
   started_at: string | null;
   finished_at: string | null;
   queued_behind: number;
+  from_chapter: number | null;
+  scope_stored: number;
+  scope_total: number;
 }
 
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
@@ -53,6 +56,8 @@ function toFullFetch(row: FullFetchRow): FullFetch {
         ? { type: row.error_type, message: row.error_message }
         : null,
     canCancel: active,
+    fromChapter: row.from_chapter,
+    scope: { stored: row.scope_stored, total: row.scope_total },
     result,
     createdAt: row.created_at,
     startedAt: row.started_at,
@@ -62,11 +67,19 @@ function toFullFetch(row: FullFetchRow): FullFetch {
 
 /**
  * A whole-novel fetch job `j` as FullFetchRow columns. `queued_behind` counts the fetches
- * of the same site that go first: the running one and those asked for earlier.
+ * of the same site that go first: the running one and those asked for earlier. The
+ * scope counts are of the chapters from its first chapter on.
  */
 const FULL_FETCH_COLUMNS = `
   j.id, j.status, j.result, j.progress_message, j.progress_percent,
   j.error_type, j.error_message, j.created_at, j.started_at, j.finished_at,
+  j.payload ->> 'from' AS from_chapter,
+  (SELECT count(*) FILTER (WHERE c.is_fetched = 1) FROM chapters c
+   WHERE c.novel_id = j.novel_id AND c.number >= coalesce(j.payload ->> 'from', 1)
+  ) AS scope_stored,
+  (SELECT count(*) FROM chapters c
+   WHERE c.novel_id = j.novel_id AND c.number >= coalesce(j.payload ->> 'from', 1)
+  ) AS scope_total,
   (SELECT count(*) FROM scrape_jobs a
    WHERE a.type = 'novel_fetch_all' AND a.status IN ('pending', 'running')
      AND a.payload ->> 'source' = j.payload ->> 'source' AND a.id <> j.id
@@ -134,31 +147,36 @@ export async function listRequestedFullFetches(db: Queryable): Promise<ExportIte
   }));
 }
 
-/** Chapters of the novel whose text is stored, and all of them. */
+/** Chapters of the novel (from chapter `from` on) whose text is stored, and all of them. */
 export async function countStoredChapters(
   db: Queryable,
-  novelId: string,
+  novelId: string | null,
+  from = 1,
 ): Promise<{ stored: number; total: number }> {
   const { rows } = await db.query<{ stored: number; total: number }>(
     `SELECT count(*) FILTER (WHERE is_fetched = 1) AS stored, count(*) AS total
-     FROM chapters WHERE novel_id = $1`,
-    [novelId],
+     FROM chapters WHERE novel_id = $1 AND number >= $2`,
+    [novelId, from],
   );
   return rows[0] ?? { stored: 0, total: 0 };
 }
 
 /**
- * Queues a fetch of every chapter of the novel that isn't stored. When the novel's fetch
- * is already waiting or running, that one stays and nothing is added.
+ * Queues a fetch of every chapter of the novel that isn't stored, or of those from
+ * chapter `fromChapter` on. When the novel's fetch is already waiting or running, that
+ * one stays and nothing is added.
  */
 export async function enqueueFullFetch(
   db: Queryable,
-  request: { novelId: string; source: string; maxRetries: number },
+  request: { novelId: string; source: string; maxRetries: number; fromChapter?: number },
 ): Promise<void> {
+  const from = request.fromChapter !== undefined && request.fromChapter > 1;
   await db.query(
     `INSERT INTO scrape_jobs (type, novel_id, priority, dedupe_key, payload, max_retries,
                               progress_message)
-     VALUES ('novel_fetch_all', $1, $2, $3, json_object('source', $4), $5, $6)
+     VALUES ('novel_fetch_all', $1, $2, $3,
+             ${from ? "json_object('source', $4, 'from', $7)" : "json_object('source', $4)"},
+             $5, $6)
      ON CONFLICT (dedupe_key) WHERE status IN ('pending', 'running') DO NOTHING`,
     [
       request.novelId,
@@ -167,6 +185,7 @@ export async function enqueueFullFetch(
       request.source,
       request.maxRetries,
       QUEUED_MESSAGE,
+      ...(from ? [request.fromChapter] : []),
     ],
   );
 }

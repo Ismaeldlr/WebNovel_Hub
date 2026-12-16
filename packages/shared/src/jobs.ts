@@ -152,6 +152,13 @@ export interface FullFetch {
   error: ScrapeFailure | null;
   /** The signed-in reader asked for it, and so may stop it. */
   canCancel: boolean;
+  /**
+   * The chapter number it starts from, for a reader who has read the chapters before it
+   * elsewhere; null when it fetches the whole novel.
+   */
+  fromChapter: number | null;
+  /** The chapters it covers (from `fromChapter` on, or all of them): stored, and all. */
+  scope: { stored: number; total: number };
   result: FullFetchResult | null;
   createdAt: string;
   startedAt: string | null;
@@ -169,6 +176,12 @@ export interface FullFetchResponse {
   storedChapters: number;
   /** Chapters on the source site (all of them, for a novel imported from one). */
   totalChapters: number;
+}
+
+/** Body of POST /novels/:id/fetch-all, which may also be empty: the whole novel. */
+export interface FullFetchRequest {
+  /** Fetch from this chapter number on; 1, or none, fetches every chapter. */
+  fromChapter?: number;
 }
 
 /** Response of GET /jobs/:id. */

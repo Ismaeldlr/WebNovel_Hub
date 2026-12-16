@@ -91,7 +91,13 @@ function ImportRow({ job }: { job: IngestionJob }) {
 
 /** A novel being fetched in full, or that finished in the last day. */
 function FetchRow({ item }: { item: ExportItem }) {
-  const { novel, fetch, storedChapters, totalChapters } = item;
+  const { novel, fetch } = item;
+  // A fetch from a chapter counts only the chapters from it on.
+  const { stored: storedChapters, total: totalChapters } = fetch?.scope ?? {
+    stored: item.storedChapters,
+    total: item.totalChapters,
+  };
+  const from = fetch?.fromChapter ?? null;
   const queryClient = useQueryClient();
   const controls = useFullFetchControls(novel.id, (data) =>
     queryClient.setQueryData(queryKeys.fullFetch(novel.id), data),
@@ -99,7 +105,9 @@ function FetchRow({ item }: { item: ExportItem }) {
   const status = fetch?.status;
   const active = status === 'pending' || status === 'running';
   const share = percent(storedChapters, totalChapters);
-  const counts = `${storedChapters.toLocaleString()} of ${plural(totalChapters, 'chapter')}`;
+  const counts =
+    `${storedChapters.toLocaleString()} of ${plural(totalChapters, 'chapter')}` +
+    (from === null ? '' : ` from chapter ${from.toLocaleString()}`);
 
   let meta: string;
   if (status === 'running') meta = runningNote(fetch?.progressMessage) || 'Downloading…';
@@ -111,7 +119,11 @@ function FetchRow({ item }: { item: ExportItem }) {
   else if (status === 'failed') meta = fetch?.error?.message ?? 'Fetching stopped.';
   else
     meta =
-      storedChapters >= totalChapters ? 'Every chapter is stored' : `Stopped with ${counts} stored`;
+      storedChapters >= totalChapters
+        ? from === null
+          ? 'Every chapter is stored'
+          : `Every chapter from chapter ${from.toLocaleString()} on is stored`
+        : `Stopped with ${counts} stored`;
 
   return (
     <div className={styles.download} data-state={status}>

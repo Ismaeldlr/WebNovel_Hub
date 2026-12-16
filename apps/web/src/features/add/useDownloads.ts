@@ -62,10 +62,14 @@ export function useDownloads(options: { now?: number } = {}): Downloads {
     imports: activeImports,
     fetches: [...running, ...recent],
     activeCount: activeImports.length + running.length,
-    chaptersLeft: running.reduce(
-      (sum, item) => sum + Math.max(0, item.totalChapters - item.storedChapters),
-      0,
-    ),
+    // A fetch from a chapter leaves the chapters before it out.
+    chaptersLeft: running.reduce((sum, item) => {
+      const { stored, total } = item.fetch?.scope ?? {
+        stored: item.storedChapters,
+        total: item.totalChapters,
+      };
+      return sum + Math.max(0, total - stored);
+    }, 0),
     isPending: fetches.isPending || imports.isPending,
   };
 }

@@ -46,6 +46,34 @@ describe('Add Novels by URL', () => {
     ).toBeVisible();
   }, 15_000);
 
+  it('downloads a new import from a chosen chapter', async () => {
+    const api = signedIn();
+    const novelId = addNovel(api, { title: 'Read Elsewhere', chapters: 12 });
+    api.library.clear();
+    api.nextJobScript = [
+      {
+        status: 'completed',
+        progressPercent: 100,
+        result: { novelId, title: 'Read Elsewhere', chapterCount: 12, duplicate: false },
+      },
+    ];
+    const { user } = renderApp('/add');
+    await screen.findByRole('heading', { name: 'Supported sites' });
+    await user.type(screen.getByRole('textbox', { name: 'Novel address' }), URL);
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    await screen.findByRole('heading', { name: 'Added “Read Elsewhere”' }, SLOW);
+
+    await user.click(screen.getByRole('button', { name: 'Download from chapter…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fetch from a chapter' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'First chapter to fetch' }), '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Fetch chapters' }));
+
+    expect(
+      await screen.findByText('Downloading from chapter 10: follow it under Downloads.'),
+    ).toBeVisible();
+    expect(api.fullFetches.get(novelId)?.fromChapter).toBe(10);
+  }, 15_000);
+
   it('says when WTR Lab needs a sign-in, and offers machine translation instead', async () => {
     const api = signedIn();
     api.wtrLabSignedIn = false;

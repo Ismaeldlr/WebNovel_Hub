@@ -77,6 +77,24 @@ describe('routing', () => {
     expect(body(saved)).toMatchObject({ data: { preferences: { lineSpacing: 1.8 } } });
   });
 
+  it('fetches a novel from a chapter, or all of it with no body', async () => {
+    const { id } = await insertNovel(core.db, { chapters: 5 });
+    const path = `/novels/${id}/fetch-all`;
+    const bad = await call({ method: 'POST', path, body: { fromChapter: 2.5 } });
+    expect(body(bad)).toMatchObject({
+      error: 'fromChapter must be a chapter number: a whole number from 1.',
+    });
+    const started = await call({ method: 'POST', path, body: { fromChapter: 4 } });
+    expect(started.status).toBe(202);
+    expect(body(started)).toMatchObject({
+      data: { fetch: { fromChapter: 4, scope: { stored: 0, total: 2 } }, totalChapters: 5 },
+    });
+    await call({ method: 'DELETE', path });
+    expect(body(await call({ method: 'POST', path }))).toMatchObject({
+      data: { fetch: { fromChapter: null, scope: { stored: 0, total: 5 } } },
+    });
+  });
+
   it('adds, changes and deletes terms, checking their text', async () => {
     const { id } = await insertNovel(core.db);
     const post = (body: unknown) => call({ method: 'POST', path: '/terms', body });

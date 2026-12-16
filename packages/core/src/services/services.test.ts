@@ -452,6 +452,32 @@ describe('whole-novel fetches', () => {
     const done = await insertNovel(db, { chapters: 1, fetched: [1] });
     expect(await failsWith(fullFetch.start(done.id))).toBe(409);
   });
+
+  it('starts a fetch from a chapter, counting only the chapters from it on', async () => {
+    const fullFetch = createFullFetchService(db, { maxRetries: 3 });
+    const { id } = await insertNovel(db, { chapters: 10, fetched: [2, 9] });
+    expect(await failsWith(fullFetch.start(id, { fromChapter: 11 }))).toBe(409);
+
+    const started = await fullFetch.start(id, { fromChapter: 8 });
+    expect(started).toMatchObject({
+      fetch: { status: 'pending', fromChapter: 8, scope: { stored: 1, total: 3 } },
+      storedChapters: 2,
+      totalChapters: 10,
+    });
+    expect((await fullFetch.list()).items[0]?.fetch).toMatchObject({ fromChapter: 8 });
+    await fullFetch.cancel(id);
+
+    // From chapter 1 is the whole novel.
+    expect((await fullFetch.start(id, { fromChapter: 1 })).fetch).toMatchObject({
+      fromChapter: null,
+      scope: { stored: 2, total: 10 },
+    });
+    await fullFetch.cancel(id);
+
+    const read = await insertNovel(db, { chapters: 3, fetched: [3] });
+    expect(await failsWith(fullFetch.start(read.id, { fromChapter: 3 }))).toBe(409);
+    expect((await fullFetch.start(read.id, { fromChapter: 2 })).fetch?.fromChapter).toBe(2);
+  });
 });
 
 describe('EPUB import, export and novel management', () => {

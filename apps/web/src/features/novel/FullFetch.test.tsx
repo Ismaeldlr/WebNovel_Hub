@@ -49,6 +49,54 @@ describe('fetch all chapters (plan 18)', () => {
     expect(api.calls.filter((call) => call === `POST /novels/${id}/fetch-all`)).toHaveLength(1);
   }, 20_000);
 
+  it('fetches from a chapter, leaving the chapters before it alone', async () => {
+    const api = signedIn();
+    const id = addNovel(api, {
+      title: 'Read Elsewhere',
+      chapters: 10,
+      fetched: [2],
+      library: { furthestChapterNumber: 6 },
+    });
+    api.fullFetchScript = [
+      { status: 'running', progressMessage: 'Fetched 1 of 4 chapters', stored: 1 },
+      { status: 'completed', result: { fetched: 4, failed: 0 } },
+    ];
+    const { user } = renderApp(`/novels/${id}`);
+
+    await chooseMore(user, 'Fetch from chapter…');
+    const dialog = await screen.findByRole('dialog', { name: 'Fetch from a chapter' });
+    const field = within(dialog).getByRole('textbox', { name: 'First chapter to fetch' });
+    // It suggests the chapter after the furthest read.
+    expect(field).toHaveValue('7');
+    await user.clear(field);
+    await user.type(field, '11');
+    await user.click(within(dialog).getByRole('button', { name: 'Fetch chapters' }));
+    expect(within(dialog).getByText('Enter a chapter number from 1 to 10.')).toBeVisible();
+    expect(api.fullFetches.has(id)).toBe(false);
+
+    await user.clear(field);
+    await user.type(field, '7');
+    await user.click(within(dialog).getByRole('button', { name: 'Fetch chapters' }));
+
+    expect(await screen.findByText('Waiting to fetch from chapter 7…')).toBeVisible();
+    expect(api.fullFetches.get(id)?.fromChapter).toBe(7);
+    expect(await screen.findByText(/Fetched 1 of 4 chapters/, {}, SLOW)).toBeVisible();
+    const bar = screen.getByRole('progressbar', { name: 'Fetching from chapter 7' });
+    expect(bar).toHaveAttribute('aria-valuenow', '1');
+    expect(bar).toHaveAttribute('aria-valuemax', '4');
+
+    expect(
+      await screen.findByText('Every chapter from chapter 7 on is stored.', {}, SLOW),
+    ).toBeVisible();
+    const stored = api.novels
+      .get(id)!
+      .chapters.filter((chapter) => chapter.isFetched)
+      .map((chapter) => chapter.number);
+    expect(stored).toEqual([2, 7, 8, 9, 10]);
+    // The chapters before it can still be fetched.
+    expect(await offersFetchAll(user)).toBe(true);
+  }, 20_000);
+
   it('says when other novels from the same site go first', async () => {
     const api = signedIn();
     const id = addNovel(api, { chapters: 4 });
