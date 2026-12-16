@@ -163,6 +163,22 @@ const notifyBody = z.object(
 
 // --- Novels ----------------------------------------------------------------------------------
 
+const FROM_CHAPTER_MESSAGE = 'fromChapter must be a chapter number: a whole number from 1.';
+// No body fetches the whole novel.
+const fullFetchBody = z
+  .object(
+    {
+      fromChapter: z
+        .number({ error: FROM_CHAPTER_MESSAGE })
+        .int(FROM_CHAPTER_MESSAGE)
+        .min(1, FROM_CHAPTER_MESSAGE)
+        .max(10_000_000, FROM_CHAPTER_MESSAGE)
+        .optional(),
+    },
+    { error: 'Send nothing, or a JSON object with fromChapter.' },
+  )
+  .nullable();
+
 const chapterQuery = z.object({
   page,
   limit: limit(CHAPTER_PAGE_LIMITS.max),
@@ -724,7 +740,10 @@ export function createRoutes(s: Services): Route[] {
     {
       method: 'POST',
       path: '/novels/:id/fetch-all',
-      handle: async (request) => ok(await s.fullFetch.start(novelId(request)), 202),
+      async handle(request) {
+        const body = parseBody(fullFetchBody, request.body);
+        return ok(await s.fullFetch.start(novelId(request), body ?? {}), 202);
+      },
     },
     {
       method: 'GET',

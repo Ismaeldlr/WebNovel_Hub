@@ -18,8 +18,12 @@
 // row mean the site itself is in trouble, and the job fails with that error (retried
 // later like any job, resuming where it stopped). Chapters an update check adds while the
 // job runs are fetched too.
+//
+// A job whose payload has `from` (a chapter number) leaves the chapters before it alone,
+// for a reader who has read them elsewhere; its progress counts only the chapters it covers.
 import type { Queryable } from '../db/database.js';
 import { NOW } from '../db/sql.js';
+import { countStoredChapters } from '../repositories/full-fetch.js';
 import { KeptRefusing, PermanentError, RateLimited, classify } from '../scraper/errors.js';
 import { fetchAndStore } from './chapter-fetch.js';
 import type { Handler } from './context.js';
@@ -99,15 +103,6 @@ const storedMessage = (stored: number, total: number) =>
 const percent = (stored: number, total: number) =>
   total ? Math.min(99, Math.floor((stored * 100) / total)) : 0;
 
-async function counts(db: Queryable, novelId: string | null) {
-  const { rows } = await db.query<{ stored: number; total: number }>(
-    `SELECT count(*) FILTER (WHERE is_fetched = 1) AS stored, count(*) AS total
-     FROM chapters WHERE novel_id = $1`,
-    [novelId],
-  );
-  return rows[0] ?? { stored: 0, total: 0 };
-}
-
 async function loadSlowdown(db: Queryable, source: string): Promise<number> {
   const { rows } = await db.query<{ fetch_slowdown: number }>(
     'SELECT fetch_slowdown FROM source_sites WHERE key = $1',
@@ -131,8 +126,10 @@ export const fetchAllChapters: Handler = async (ctx) => {
   // The novel's source; the scrape_jobs_refs_match_type CHECK guarantees it.
   const source = String(job.payload.source);
   const site = ctx.registry.siteName(job.sourceUrl);
+  const from = typeof job.payload.from === 'number' && job.payload.from > 1 ? job.payload.from : 1;
+  const counts = () => countStoredChapters(db, job.novelId, from);
   let pacing: Pacing | null = null;
-  let { stored, total } = await counts(db, job.novelId);
+  let { stored, total } = await counts();
   const tried: string[] = [];
   let fetched = 0;
   let failed = 0;
@@ -143,10 +140,10 @@ export const fetchAllChapters: Handler = async (ctx) => {
   for (;;) {
     const { rows: missing } = await db.query<{ id: string; source_url: string }>(
       `SELECT id, source_url FROM chapters
-       WHERE novel_id = $1 AND is_fetched = 0 AND source_url IS NOT NULL
+       WHERE novel_id = $1 AND is_fetched = 0 AND source_url IS NOT NULL AND number >= $3
          AND id NOT IN (SELECT value FROM json_each($2))
        ORDER BY number`,
-      [job.novelId, tried],
+      [job.novelId, tried, from],
     );
     if (missing.length === 0) break;
 
@@ -213,7 +210,7 @@ export const fetchAllChapters: Handler = async (ctx) => {
       }
     }
     // An update check may have added chapters meanwhile.
-    ({ stored, total } = await counts(db, job.novelId));
+    ({ stored, total } = await counts());
   }
   return { fetched, failed };
 };

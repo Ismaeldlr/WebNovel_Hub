@@ -55,7 +55,9 @@ version is out and opens its download.
   Text size, line spacing, width and font. Previous and next chapter, and the chapter list, from the
   reader's bar.
 - **Offline reading.** Chapters are saved as you read, and a few chapters ahead are downloaded
-  automatically (you choose how many). **Fetch all chapters** downloads a whole novel.
+  automatically (you choose how many). **Fetch all chapters** downloads a whole novel, and
+  **Fetch from chapter** downloads from the chapter you choose to the end, skipping the ones you
+  already read elsewhere.
 - **New chapters.** The app checks the novels you're reading for new chapters every few
   hours, and can notify you. You can also check any novel by hand.
 - **Notifications your way.** Choose what you're told about (new chapters, finished

@@ -1,11 +1,12 @@
 import { type IngestionJob, isJobFinished } from '@webnovel-hub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CircleAlert, CircleCheck, Download, RotateCcw } from 'lucide-react';
-import { useEffect } from 'react';
+import { BookMarked, BookOpen, CircleAlert, CircleCheck, Download, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { fullFetchApi, importsApi } from '../../api/catalog';
 import { queryKeys } from '../../app/queryClient';
 import { Button, ButtonLink, ErrorState, ProgressBar, Spinner } from '../../components/ui';
 import { plural } from '../../lib/format';
+import { FetchFromDialog } from '../novel/FetchFrom';
 import styles from './AddNovelsPage.module.css';
 
 /** How often a running import is polled. */
@@ -85,7 +86,9 @@ export function ImportJob({ jobId, onRetry, onDone }: ImportJobProps) {
             >
               View novel
             </ButtonLink>
-            {!duplicate && chapterCount > 0 && <DownloadAll novelId={novelId} />}
+            {!duplicate && chapterCount > 0 && (
+              <DownloadAll novelId={novelId} chapterCount={chapterCount} />
+            )}
             <Button variant="ghost" onClick={onDone}>
               Import another
             </Button>
@@ -147,22 +150,27 @@ export function ImportJob({ jobId, onRetry, onDone }: ImportJobProps) {
 }
 
 /**
- * Fetches every chapter of the novel just imported, so it can be read offline; the
- * Downloads list below shows the chapters arriving.
+ * Fetches every chapter of the novel just imported, so it can be read offline, or those
+ * from a chapter on, for a novel already partly read elsewhere; the Downloads list below
+ * shows the chapters arriving.
  */
-function DownloadAll({ novelId }: { novelId: string }) {
+function DownloadAll({ novelId, chapterCount }: { novelId: string; chapterCount: number }) {
   const queryClient = useQueryClient();
+  const [choosing, setChoosing] = useState(false);
   const start = useMutation({
-    mutationFn: () => fullFetchApi.start(novelId),
+    mutationFn: (fromChapter?: number) => fullFetchApi.start(novelId, fromChapter),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.fullFetch(novelId), data);
       void queryClient.invalidateQueries({ queryKey: queryKeys.exports });
     },
   });
   if (start.isSuccess) {
+    const from = start.variables;
     return (
       <p className={styles.jobText} role="status">
-        Downloading every chapter: follow it under Downloads.
+        {from === undefined
+          ? 'Downloading every chapter: follow it under Downloads.'
+          : `Downloading from chapter ${from.toLocaleString()}: follow it under Downloads.`}
       </p>
     );
   }
@@ -171,11 +179,33 @@ function DownloadAll({ novelId }: { novelId: string }) {
       <Button
         variant="secondary"
         icon={<Download aria-hidden="true" />}
-        busy={start.isPending}
-        onClick={() => start.mutate()}
+        busy={start.isPending && start.variables === undefined}
+        disabled={start.isPending}
+        onClick={() => start.mutate(undefined)}
       >
         Download all chapters
       </Button>
+      {chapterCount > 1 && (
+        <Button
+          variant="ghost"
+          icon={<BookMarked aria-hidden="true" />}
+          busy={start.isPending && start.variables !== undefined}
+          disabled={start.isPending}
+          onClick={() => setChoosing(true)}
+        >
+          Download from chapter…
+        </Button>
+      )}
+      <FetchFromDialog
+        open={choosing}
+        totalChapters={chapterCount}
+        suggested={null}
+        onCancel={() => setChoosing(false)}
+        onConfirm={(chapter) => {
+          setChoosing(false);
+          start.mutate(chapter);
+        }}
+      />
       {start.isError && (
         <p className={styles.jobHint} role="alert">
           {start.error.message}

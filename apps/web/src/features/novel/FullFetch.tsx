@@ -1,4 +1,4 @@
-import type { NovelSummary } from '@webnovel-hub/shared';
+import type { FullFetch, NovelSummary } from '@webnovel-hub/shared';
 import { BookDown, CircleAlert, CircleCheck, CircleStop } from 'lucide-react';
 import { Button, Notice, ProgressBar, Spinner } from '../../components/ui';
 import { plural } from '../../lib/format';
@@ -24,6 +24,12 @@ export function FullFetchButton({ state }: { state: FullFetchState }) {
     </Button>
   );
 }
+
+/** What a fetch covers, after "fetch" or "fetching": all chapters, or those from one on. */
+const fetchScope = (fetch: Pick<FullFetch, 'fromChapter'>) =>
+  fetch.fromChapter === null
+    ? 'all chapters'
+    : `from chapter ${fetch.fromChapter.toLocaleString()}`;
 
 /**
  * Where the novel's whole-novel fetch stands: waiting, fetching, or how it ended.
@@ -53,6 +59,7 @@ export function FullFetchStatus({
         Stop
       </Button>
     );
+    const scope = fetchScope(active);
     if (active.status === 'pending') {
       const ahead = active.queuedBehind;
       return (
@@ -61,8 +68,8 @@ export function FullFetchStatus({
             <Spinner decorative />
             <span>
               {ahead > 0
-                ? `Waiting to fetch all chapters: ${site} fetches one novel at a time, and ${plural(ahead, 'novel')} ${ahead === 1 ? 'goes' : 'go'} first.`
-                : 'Waiting to fetch all chapters…'}
+                ? `Waiting to fetch ${scope}: ${site} fetches one novel at a time, and ${plural(ahead, 'novel')} ${ahead === 1 ? 'goes' : 'go'} first.`
+                : `Waiting to fetch ${scope}…`}
               {active.error && <span className={styles.updateHint}> {active.error.message}</span>}
             </span>
             {stop}
@@ -70,19 +77,23 @@ export function FullFetchStatus({
         </div>
       );
     }
-    const message = active.progressMessage ?? 'Fetching all chapters…';
+    const message = active.progressMessage ?? `Fetching ${scope}…`;
+    const { stored, total } = active.scope;
     return (
       <div className={styles.fullFetch} role="status">
         <div className={styles.fullFetchLine}>
           <Spinner decorative />
-          <span>{message}</span>
+          <span>
+            {message}
+            {active.fromChapter !== null && ` (${scope})`}
+          </span>
           {stop}
         </div>
         <ProgressBar
-          label="Fetching all chapters"
-          value={storedChapters}
-          max={totalChapters}
-          valueText={`${storedChapters} of ${totalChapters} chapters stored`}
+          label={`Fetching ${scope}`}
+          value={stored}
+          max={Math.max(1, total)}
+          valueText={`${stored} of ${total} chapters stored`}
           size="sm"
         />
         {!compact && (
@@ -97,6 +108,8 @@ export function FullFetchStatus({
 
   if (finished?.status === 'completed') {
     const failed = finished.result?.failed ?? 0;
+    const from = finished.fromChapter;
+    const { stored, total } = finished.scope;
     return (
       <Notice
         variant="inline"
@@ -106,16 +119,20 @@ export function FullFetchStatus({
       >
         {failed
           ? `Fetched ${plural(finished.result?.fetched ?? 0, 'chapter')}. ${plural(failed, 'chapter')} couldn't be read; the chapter list says why.`
-          : storedChapters >= totalChapters
-            ? `All ${totalChapters.toLocaleString()} chapters are stored.`
-            : `${storedChapters.toLocaleString()} of ${plural(totalChapters, 'chapter')} are stored; new ones came out since.`}
+          : from !== null
+            ? stored >= total
+              ? `Every chapter from chapter ${from.toLocaleString()} on is stored.`
+              : `${stored.toLocaleString()} of the ${plural(total, 'chapter')} from chapter ${from.toLocaleString()} on are stored; new ones came out since.`
+            : storedChapters >= totalChapters
+              ? `All ${totalChapters.toLocaleString()} chapters are stored.`
+              : `${storedChapters.toLocaleString()} of ${plural(totalChapters, 'chapter')} are stored; new ones came out since.`}
       </Notice>
     );
   }
   if (finished?.status === 'failed') {
     return (
       <Notice tone="warn" role="alert" icon={<CircleAlert aria-hidden="true" />}>
-        <strong>Fetching all chapters stopped.</strong>{' '}
+        <strong>Fetching {fetchScope(finished)} stopped.</strong>{' '}
         {finished.error?.message ?? 'Something went wrong. Please try again.'}
       </Notice>
     );

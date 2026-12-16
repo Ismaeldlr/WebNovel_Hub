@@ -1,6 +1,7 @@
 import { NOVEL_DETAIL_LIMITS, type NovelDetail } from '@webnovel-hub/shared';
 import {
   BookDown,
+  BookMarked,
   Ellipsis,
   Eye,
   EyeOff,
@@ -36,9 +37,14 @@ import {
   useUpdateDetails,
   useUploadCover,
 } from './manageActions';
+import { FetchFromDialog } from './FetchFrom';
 import { PublicationItem } from './Publication';
 import styles from './NovelPage.module.css';
 import type { FullFetchState } from './useFullFetch';
+
+/** The chapter a reader most likely wants to fetch from: the one after the furthest read. */
+const suggestedFirstChapter = (furthest: number | null | undefined, total: number) =>
+  furthest && furthest < total ? furthest + 1 : null;
 
 /** Tags as the reader types them: separated by commas. */
 const parseTags = (text: string) =>
@@ -49,7 +55,7 @@ const parseTags = (text: string) =>
 
 /**
  * "More": the novel's less frequent actions in one menu (a sheet on phones): its shelves,
- * hiding it, fetch all chapters, export, delete the downloaded chapters, whether it is
+ * hiding it, fetch all chapters (or those from a chapter on), export, delete the downloaded chapters, whether it is
  * complete, edit details, change cover and delete. Only the novel's own details can be
  * edited, never chapter text.
  */
@@ -66,6 +72,7 @@ export function MoreActions({
   const [deleting, setDeleting] = useState(false);
   const [shelving, setShelving] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [fetchingFrom, setFetchingFrom] = useState(false);
   const clear = useClearDownloads();
   const size = useStorage(clearing).data?.novels.find((each) => each.novelId === novel.id);
   const setHidden = useSetHidden();
@@ -119,6 +126,11 @@ export function MoreActions({
             Fetch all chapters
           </MenuItem>
         )}
+        {canFetchAll && totalChapters > 1 && (
+          <MenuItem icon={<BookMarked aria-hidden="true" />} onSelect={() => setFetchingFrom(true)}>
+            Fetch from chapter…
+          </MenuItem>
+        )}
         {storedChapters > 0 && (
           <MenuItem icon={<FileDown aria-hidden="true" />} onSelect={() => exportEpub.mutate()}>
             Export EPUB
@@ -169,6 +181,16 @@ export function MoreActions({
         }}
       />
       <EditDetailsDialog novel={novel} open={editing} onClose={() => setEditing(false)} />
+      <FetchFromDialog
+        open={fetchingFrom}
+        totalChapters={totalChapters}
+        suggested={suggestedFirstChapter(library?.furthestChapterNumber, totalChapters)}
+        onCancel={() => setFetchingFrom(false)}
+        onConfirm={(chapter) => {
+          setFetchingFrom(false);
+          fullFetch.startFrom(chapter);
+        }}
+      />
       {library && (
         <NovelShelvesDialog
           novelId={novel.id}

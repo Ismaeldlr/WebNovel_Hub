@@ -33,6 +33,7 @@ import type {
   StorageResponse,
   UpdateCheckResponse,
   UpdateRunPage,
+  FullFetchRequest,
   FullFetchResponse,
 } from '@webnovel-hub/shared';
 import { apiDownload, apiRequest, uploadFile } from './client';
@@ -250,9 +251,15 @@ export const fullFetchApi = {
   /** The novel's latest whole-novel fetch, whoever asked, and its stored chapters. */
   get: (novelId: string, signal?: AbortSignal) =>
     apiRequest<FullFetchResponse>(`/novels/${id(novelId)}/fetch-all`, { signal }),
-  /** Queues it (202), or returns the one already waiting or running. */
-  start: (novelId: string) =>
-    apiRequest<FullFetchResponse>(`/novels/${id(novelId)}/fetch-all`, { method: 'POST' }),
+  /**
+   * Queues it (202), or returns the one already waiting or running. From `fromChapter`
+   * on, the chapters before it are left alone.
+   */
+  start: (novelId: string, fromChapter?: number) =>
+    apiRequest<FullFetchResponse>(`/novels/${id(novelId)}/fetch-all`, {
+      method: 'POST',
+      ...(fromChapter !== undefined && { body: { fromChapter } satisfies FullFetchRequest }),
+    }),
   /** Stops the fetch; the chapters stored so far stay. */
   cancel: (novelId: string) =>
     apiRequest<FullFetchResponse>(`/novels/${id(novelId)}/fetch-all`, { method: 'DELETE' }),
